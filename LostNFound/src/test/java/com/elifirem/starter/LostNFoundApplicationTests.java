@@ -1,4 +1,4 @@
-package com.elifirem.LostNFound;
+package com.elifirem.starter;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;

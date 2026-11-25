@@ -1,4 +1,4 @@
-package com.elifirem.LostNFound;
+package com.elifirem.starter;
 
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
