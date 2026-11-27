@@ -54,6 +54,11 @@ public class Ticket extends BaseEntity {
         @Column(name = "external_contact_info", length = 255)
         private String externalContactInfo;
 
+        // Eşleşen karşı ticket (Örn: LOST kaydı ile FOUND kaydını birbirine bağlar)
+        @OneToOne(fetch = FetchType.LAZY)
+        @JoinColumn(name = "matched_ticket_id")
+        private Ticket matchedTicket;
+
         // --- OOP İş Kuralları (Domain Logic) ---
 
         public void changeStatus(ETicketStatus newStatus, User requester) {

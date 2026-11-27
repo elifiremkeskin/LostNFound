@@ -6,15 +6,18 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 
 import java.util.List;
+import java.util.Optional;
 
 public interface TicketRepository extends JpaRepository<Ticket, Long>, JpaSpecificationExecutor<Ticket> {
 
-    // Kullanıcının kendi açtığı ticket'ları getirmek için
-    List<Ticket> findByCreatedByIdOrderByCreatedAtDesc(Long userId);
+    Optional<Ticket> findByIdAndIsDeletedFalse(Long id);
 
-    // Depo admininin kendi deposundaki kayıtları getirmesi için
-    List<Ticket> findByWarehouseIdOrderByCreatedAtDesc(Long warehouseId);
+    // Kullanıcının kendi açtığı (ve silinmemiş) ticket'ları getirmek için
+    List<Ticket> findByCreatedByIdAndIsDeletedFalseOrderByCreatedAtDesc(Long userId);
+
+    // Depo admininin kendi deposundaki (ve silinmemiş) kayıtları getirmesi için
+    List<Ticket> findByWarehouseIdAndIsDeletedFalseOrderByCreatedAtDesc(Long warehouseId);
 
     // Duruma göre hızlı listeleme (Örn: sadece OPEN olanlar)
-    List<Ticket> findByStatusOrderByCreatedAtDesc(ETicketStatus status);
+    List<Ticket> findByStatusAndIsDeletedFalseOrderByCreatedAtDesc(ETicketStatus status);
 }

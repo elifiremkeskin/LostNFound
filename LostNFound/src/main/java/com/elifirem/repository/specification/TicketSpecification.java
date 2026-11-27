@@ -1,4 +1,4 @@
-package com.elifirem.repository;
+package com.elifirem.repository.specification;
 
 import com.elifirem.entity.Ticket;
 import com.elifirem.entity.enums.ETicketStatus;
@@ -28,6 +28,7 @@ public class TicketSpecification {
     ) {
         return (root, query, criteriaBuilder) -> {
             List<Predicate> predicates = new ArrayList<>();
+            predicates.add(criteriaBuilder.isFalse(root.get("isDeleted")));
 
             if (categoryId != null) {
                 predicates.add(criteriaBuilder.equal(root.get("category").get("id"), categoryId));

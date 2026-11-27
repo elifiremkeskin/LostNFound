@@ -8,11 +8,10 @@ import java.util.List;
 import java.util.Optional;
 
 public interface UserRepository extends JpaRepository<User, Long> {
-    Optional<User> findByEmail(String email);
-
-    boolean existsByEmail(String email);
-
-    List<User> findByRole(ERole role);
-
-    List<User> findByWarehouseId(Long warehouseId);
+    Optional<User> findByIdAndIsDeletedFalse(Long id);
+    Optional<User> findByUsernameAndIsDeletedFalse(String username);
+    boolean existsByUsernameAndIsDeletedFalse(String username);
+    List<User> findAllByIsDeletedFalse();
+    List<User> findByRoleAndIsDeletedFalse(ERole role);
+    List<User> findByWarehouseIdAndIsDeletedFalse(Long warehouseId);
 }

@@ -3,7 +3,11 @@ package com.elifirem.repository;
 import com.elifirem.entity.Warehouse;
 import org.springframework.data.jpa.repository.JpaRepository;
 
-public interface WarehouseRepository extends JpaRepository<Warehouse, Long> {
+import java.util.List;
+import java.util.Optional;
 
-    boolean existsByNameIgnoreCase(String name);
+public interface WarehouseRepository extends JpaRepository<Warehouse, Long> {
+    List<Warehouse> findAllByIsDeletedFalse();
+    Optional<Warehouse> findByIdAndIsDeletedFalse(Long id);
+    boolean existsByNameIgnoreCaseAndIsDeletedFalse(String name);
 }
