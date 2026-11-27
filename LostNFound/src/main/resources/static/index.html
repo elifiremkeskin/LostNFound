@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kayıp Eşya Yönetim Paneli</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        .nav-item.active {
+            background-color: #1e3a8a; /* blue-900 */
+            color: #ffffff;
+            border-left: 4px solid #38bdf8;
+        }
+    </style>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen flex">
+
+<!-- SOL YÖNLENDİRME MENÜSÜ (SIDEBAR) -->
+<aside class="w-68 bg-blue-950 text-slate-200 flex flex-col justify-between min-h-screen shrink-0 shadow-lg" style="width: 270px;">
+    <div>
+        <!-- Kurum Başlığı -->
+        <div class="p-5 border-b border-blue-900 flex items-center space-x-3">
+            <div class="w-10 h-10 bg-white text-blue-950 rounded-lg flex items-center justify-center font-bold text-lg shrink-0">
+                KE
+            </div>
+            <div>
+                <div class="text-sm font-bold text-white leading-tight">BELEDİYE EMANET</div>
+                <div class="text-xs text-blue-300">Kayıp Eşya Sistemi</div>
+            </div>
+        </div>
+
+        <!-- Kullanıcı Bilgi Kartı -->
+        <div class="p-4 m-3 bg-blue-900/60 rounded-lg border border-blue-800">
+            <div id="userFullName" class="text-sm font-semibold text-white">Yükleniyor...</div>
+            <div class="flex items-center justify-between mt-1.5">
+                <span id="userRoleBadge" class="text-[11px] font-semibold px-2 py-0.5 rounded bg-sky-500/20 text-sky-300 border border-sky-400/30">ROL</span>
+                <span id="userUsername" class="text-xs text-blue-300 font-mono">@user</span>
+            </div>
+        </div>
+
+        <!-- Dinamik Menü Seçenekleri -->
+        <nav class="mt-2 px-3 space-y-1" id="sidebarMenu">
+            <p class="px-3 pt-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-blue-400">Genel İşlemler</p>
+
+            <button onclick="switchSection('tickets-list')" data-target="tickets-list"
+                    class="nav-item active w-full flex items-center space-x-3 px-3 py-2.5 rounded-lg text-sm font-medium text-left hover:bg-blue-900 transition">
+                <span>📋</span><span>Tüm Kayıtlar & Arama</span>
+            </button>
+
+            <button onclick="switchSection('ticket-create')" data-target="ticket-create"
+                    class="nav-item w-full flex items-center space-x-3 px-3 py-2.5 rounded-lg text-sm font-medium text-left hover:bg-blue-900 transition">
+                <span>➕</span><span>Yeni İlan Oluştur</span>
+            </button>
+
+            <button onclick="switchSection('my-tickets')" data-target="my-tickets"
+                    class="nav-item w-full flex items-center space-x-3 px-3 py-2.5 rounded-lg text-sm font-medium text-left hover:bg-blue-900 transition">
+                <span>🗂️</span><span>Benim İlanlarım</span>
+            </button>
+
+            <!-- Sadece ADMIN ve SUPER_ADMIN Görebilir -->
+            <div id="adminMenuGroup" class="hidden pt-3 space-y-1">
+                <p class="px-3 pt-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-blue-400">Depo & Yönetim</p>
+
+                <button onclick="switchSection('match-tickets')" data-target="match-tickets"
+                        class="nav-item w-full flex items-center space-x-3 px-3 py-2.5 rounded-lg text-sm font-medium text-left hover:bg-blue-900 transition">
+                    <span>🔗</span><span>Eşya Eşleştirme</span>
+                </button>
+
+                <button onclick="switchSection('users-manage')" data-target="users-manage"
+                        class="nav-item w-full flex items-center space-x-3 px-3 py-2.5 rounded-lg text-sm font-medium text-left hover:bg-blue-900 transition">
+                    <span>👥</span><span>Kullanıcı Yönetimi</span>
+                </button>
+            </div>
+
+            <!-- Sadece SUPER_ADMIN Görebilir -->
+            <div id="superAdminMenuGroup" class="hidden pt-3 space-y-1">
+                <p class="px-3 pt-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-blue-400">Sistem Tanımları</p>
+
+                <button onclick="switchSection('warehouses-manage')" data-target="warehouses-manage"
+                        class="nav-item w-full flex items-center space-x-3 px-3 py-2.5 rounded-lg text-sm font-medium text-left hover:bg-blue-900 transition">
+                    <span>🏢</span><span>Depo / Şube Yönetimi</span>
+                </button>
+
+                <button onclick="switchSection('categories-manage')" data-target="categories-manage"
+                        class="nav-item w-full flex items-center space-x-3 px-3 py-2.5 rounded-lg text-sm font-medium text-left hover:bg-blue-900 transition">
+                    <span>🏷️</span><span>Kategori Yönetimi</span>
+                </button>
+            </div>
+        </nav>
+    </div>
+
+    <!-- Çıkış Butonu -->
+    <div class="p-4 border-t border-blue-900">
+        <button onclick="logout()"
+                class="w-full flex items-center justify-center space-x-2 bg-red-600/90 hover:bg-red-600 text-white py-2 rounded-lg text-sm font-medium transition">
+            <span>🚪</span><span>Güvenli Çıkış</span>
+        </button>
+    </div>
+</aside>
+
+<!-- SAĞ ANA İÇERİK ALANI -->
+<div class="flex-1 flex flex-col min-w-0">
+    <!-- Üst Bar -->
+    <header class="bg-white border-b border-slate-200 px-8 py-4 flex items-center justify-between shadow-xs">
+        <h2 id="pageTitle" class="text-lg font-bold text-slate-800">Tüm Kayıtlar & Arama</h2>
+        <div class="text-xs text-slate-500">Belediye Emanet & Kayıp Eşya Takip Sistemi</div>
+    </header>
+
+    <!-- Bildirim Mesajı (Toast) -->
+    <div id="toastAlert" class="hidden mx-8 mt-4 p-3.5 rounded-lg text-sm font-medium border"></div>
+
+    <!-- Sayfa Bölümleri -->
+    <main class="p-8 space-y-6">
+
+        <!-- 1. BÖLÜM: TÜM KAYITLAR & FİLTRELEME -->
+        <section id="section-tickets-list" class="app-section space-y-5">
+            <!-- Filtre Kutusu -->
+            <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-xs grid grid-cols-1 md:grid-cols-5 gap-4">
+                <input type="text" id="filterKeyword" placeholder="Kelime ara (cüzdan, telefon...)"
+                       class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
+                <select id="filterType" class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
+                    <option value="">Tüm Türler (Kayıp / Bulunan)</option>
+                    <option value="LOST">Kayıp Eşya (LOST)</option>
+                    <option value="FOUND">Bulunan Eşya (FOUND)</option>
+                </select>
+                <select id="filterStatus" class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
+                    <option value="">Tüm Durumlar</option>
+                    <option value="OPEN">Açık (OPEN)</option>
+                    <option value="MATCHED">Eşleşti (MATCHED)</option>
+                    <option value="RESOLVED">Teslim Edildi (RESOLVED)</option>
+                </select>
+                <select id="filterCategory" class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
+                    <option value="">Tüm Kategoriler</option>
+                </select>
+                <button onclick="loadTickets()"
+                        class="bg-blue-900 hover:bg-blue-800 text-white font-medium py-2 px-4 rounded-lg text-sm transition">
+                    Filtrele / Ara
+                </button>
+            </div>
+
+            <!-- Kayıt Tablosu -->
+            <div class="bg-white rounded-xl border border-slate-200 shadow-xs overflow-x-auto">
+                <table class="w-full text-left border-collapse">
+                    <thead>
+                    <tr class="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600 uppercase">
+                        <th class="py-3.5 px-4">ID</th>
+                        <th class="py-3.5 px-4">Tür</th>
+                        <th class="py-3.5 px-4">Başlık & Açıklama</th>
+                        <th class="py-3.5 px-4">Kategori</th>
+                        <th class="py-3.5 px-4">Konum / Depo</th>
+                        <th class="py-3.5 px-4">Tarih</th>
+                        <th class="py-3.5 px-4">Durum</th>
+                        <th class="py-3.5 px-4 text-right">İşlem</th>
+                    </tr>
+                    </thead>
+                    <tbody id="ticketsTableBody" class="divide-y divide-slate-100 text-sm"></tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- 2. BÖLÜM: YENİ İLAN OLUŞTUR -->
+        <section id="section-ticket-create" class="app-section hidden max-w-2xl">
+            <div class="bg-white p-6 rounded-xl border border-slate-200 shadow-xs">
+                <h3 class="text-base font-bold text-slate-800 mb-4 border-b pb-3">Kayıp veya Bulunan Eşya Bildirimi</h3>
+                <form id="createTicketForm" class="space-y-4">
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 mb-1">Bildirim Türü *</label>
+                            <select id="ticketType" required class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+                                <option value="LOST">Eşyamı Kaybettim (LOST)</option>
+                                <option value="FOUND">Sahipsiz Eşya Buldum (FOUND)</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 mb-1">Kategori *</label>
+                            <select id="ticketCategory" required class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"></select>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Eşya Başlığı *</label>
+                        <input type="text" id="ticketTitle" required placeholder="Örn: Lacivert Sırt Çantası"
+                               class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Detaylı Açıklama *</label>
+                        <textarea id="ticketDescription" rows="3" required placeholder="Marka, renk, ayırt edici özellikler..."
+                                  class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"></textarea>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 mb-1">Olay Tarihi *</label>
+                            <input type="date" id="ticketDate" required class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 mb-1">Bulunduğu / Kaybolduğu Yer *</label>
+                            <input type="text" id="ticketLocation" required placeholder="Örn: Belediye Kültür Merkezi Önü"
+                                   class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Teslim / İlgili Depo (Opsiyonel)</label>
+                        <select id="ticketWarehouse" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+                            <option value="">Depo Seçilmedi</option>
+                        </select>
+                    </div>
+
+                    <!-- Sadece ADMIN ve SUPER_ADMIN için render edilir -->
+                    <div id="externalContactWrapper" class="hidden bg-blue-50 p-3.5 rounded-lg border border-blue-200">
+                        <label class="block text-xs font-semibold text-blue-900 mb-1">Vatandaş / Dış Başvuru İletişim Bilgisi (Yönetici Alanı)</label>
+                        <input type="text" id="ticketExternalContact" placeholder="Ad Soyad - Telefon (Örn: Ayşe Demir - 0555...)"
+                               class="w-full px-3 py-2 border border-blue-300 rounded-lg text-sm bg-white">
+                    </div>
+
+                    <button type="submit" class="bg-blue-900 hover:bg-blue-800 text-white font-semibold px-6 py-2.5 rounded-lg text-sm transition">
+                        Kaydı Sisteme Ekle
+                    </button>
+                </form>
+            </div>
+        </section>
+
+        <!-- 3. BÖLÜM: BENİM İLANLARIM -->
+        <section id="section-my-tickets" class="app-section hidden">
+            <div class="bg-white rounded-xl border border-slate-200 shadow-xs overflow-x-auto">
+                <table class="w-full text-left border-collapse">
+                    <thead>
+                    <tr class="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600 uppercase">
+                        <th class="py-3.5 px-4">ID</th>
+                        <th class="py-3.5 px-4">Tür</th>
+                        <th class="py-3.5 px-4">Başlık</th>
+                        <th class="py-3.5 px-4">Kategori</th>
+                        <th class="py-3.5 px-4">Durum</th>
+                        <th class="py-3.5 px-4 text-right">İşlem</th>
+                    </tr>
+                    </thead>
+                    <tbody id="myTicketsTableBody" class="divide-y divide-slate-100 text-sm"></tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- 4. BÖLÜM: EŞYA EŞLEŞTİRME (ADMIN & SUPER_ADMIN) -->
+        <section id="section-match-tickets" class="app-section hidden max-w-xl">
+            <div class="bg-white p-6 rounded-xl border border-slate-200 shadow-xs space-y-4">
+                <h3 class="text-base font-bold text-slate-800 border-b pb-3">Kayıp ve Bulunan Eşya Eşleştirme</h3>
+                <p class="text-xs text-slate-500">Yalnızca <b>OPEN</b> durumundaki bir <b>LOST</b> kaydı ile bir <b>FOUND</b> kaydı eşleştirilebilir.</p>
+                <form id="matchTicketsForm" class="space-y-4">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Kayıp Eşya ID (LOST) *</label>
+                        <input type="number" id="lostTicketId" required placeholder="Örn: 1"
+                               class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Bulunan Eşya ID (FOUND) *</label>
+                        <input type="number" id="foundTicketId" required placeholder="Örn: 2"
+                               class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+                    </div>
+                    <button type="submit" class="bg-emerald-700 hover:bg-emerald-600 text-white font-semibold px-5 py-2.5 rounded-lg text-sm transition">
+                        Kayıtları Eşleştir
+                    </button>
+                </form>
+            </div>
+        </section>
+
+        <!-- 5. BÖLÜM: KULLANICI YÖNETİMİ (ADMIN & SUPER_ADMIN) -->
+        <section id="section-users-manage" class="app-section hidden space-y-6">
+            <div class="bg-white p-6 rounded-xl border border-slate-200 shadow-xs max-w-2xl">
+                <h3 class="text-base font-bold text-slate-800 mb-4 border-b pb-3">Yeni Kullanıcı Tanımla</h3>
+                <form id="createUserForm" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <input type="text" id="newUsername" required placeholder="Kullanıcı Adı" class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
+                    <input type="password" id="newPassword" required placeholder="Şifre" class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
+                    <input type="text" id="newFullName" required placeholder="Ad Soyad" class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
+                    <select id="newUserRole" class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
+                        <option value="USER">Vatandaş / Standart (USER)</option>
+                        <option value="ADMIN" id="adminRoleOption">Depo Yöneticisi (ADMIN)</option>
+                    </select>
+                    <select id="newUserWarehouse" class="px-3 py-2 border border-slate-300 rounded-lg text-sm md:col-span-2">
+                        <option value="">Bağlı Depo Seçin (ADMIN için zorunlu)</option>
+                    </select>
+                    <button type="submit" class="bg-blue-900 hover:bg-blue-800 text-white font-semibold py-2 px-4 rounded-lg text-sm md:col-span-2">
+                        Kullanıcıyı Kaydet
+                    </button>
+                </form>
+            </div>
+
+            <div class="bg-white rounded-xl border border-slate-200 shadow-xs overflow-x-auto">
+                <table class="w-full text-left border-collapse">
+                    <thead>
+                    <tr class="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600 uppercase">
+                        <th class="py-3 px-4">ID</th>
+                        <th class="py-3 px-4">Kullanıcı Adı</th>
+                        <th class="py-3 px-4">Ad Soyad</th>
+                        <th class="py-3 px-4">Rol</th>
+                        <th class="py-3 px-4">Depo</th>
+                        <th class="py-3 px-4 text-right">İşlem</th>
+                    </tr>
+                    </thead>
+                    <tbody id="usersTableBody" class="divide-y divide-slate-100 text-sm"></tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- 6. BÖLÜM: DEPO YÖNETİMİ (SADECE SUPER_ADMIN) -->
+        <section id="section-warehouses-manage" class="app-section hidden space-y-6 max-w-3xl">
+            <div class="bg-white p-6 rounded-xl border border-slate-200 shadow-xs">
+                <h3 class="text-base font-bold text-slate-800 mb-4 border-b pb-3">Yeni Emanet Deposu Ekle</h3>
+                <form id="createWarehouseForm" class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <input type="text" id="warehouseName" required placeholder="Depo Adı (Örn: Otogar Emanet)" class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
+                    <input type="text" id="warehouseLocation" required placeholder="Açık Adres / Konum" class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
+                    <button type="submit" class="bg-blue-900 hover:bg-blue-800 text-white font-semibold py-2 px-4 rounded-lg text-sm">Depo Ekle</button>
+                </form>
+            </div>
+            <div class="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
+                <table class="w-full text-left border-collapse">
+                    <thead>
+                    <tr class="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600 uppercase">
+                        <th class="py-3 px-4">ID</th>
+                        <th class="py-3 px-4">Depo Adı</th>
+                        <th class="py-3 px-4">Konum</th>
+                        <th class="py-3 px-4 text-right">İşlem</th>
+                    </tr>
+                    </thead>
+                    <tbody id="warehousesTableBody" class="divide-y divide-slate-100 text-sm"></tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- 7. BÖLÜM: KATEGORİ YÖNETİMİ (SADECE SUPER_ADMIN) -->
+        <section id="section-categories-manage" class="app-section hidden space-y-6 max-w-2xl">
+            <div class="bg-white p-6 rounded-xl border border-slate-200 shadow-xs">
+                <h3 class="text-base font-bold text-slate-800 mb-4 border-b pb-3">Yeni Eşya Kategorisi Ekle</h3>
+                <form id="createCategoryForm" class="flex gap-3">
+                    <input type="text" id="categoryName" required placeholder="Kategori Adı (Örn: Gözlük & Saat)" class="flex-1 px-3 py-2 border border-slate-300 rounded-lg text-sm">
+                    <button type="submit" class="bg-blue-900 hover:bg-blue-800 text-white font-semibold py-2 px-5 rounded-lg text-sm">Ekle</button>
+                </form>
+            </div>
+            <div class="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
+                <table class="w-full text-left border-collapse">
+                    <thead>
+                    <tr class="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600 uppercase">
+                        <th class="py-3 px-4">ID</th>
+                        <th class="py-3 px-4">Kategori Adı</th>
+                        <th class="py-3 px-4 text-right">İşlem</th>
+                    </tr>
+                    </thead>
+                    <tbody id="categoriesTableBody" class="divide-y divide-slate-100 text-sm"></tbody>
+                </table>
+            </div>
+        </section>
+
+    </main>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
