@@ -122,6 +122,12 @@ async function loadInitialDropdowns() {
             ticketWh.innerHTML += `<option value="${w.id}">${w.name} (${w.location})</option>`;
             userWh.innerHTML += `<option value="${w.id}">${w.name}</option>`;
         });
+
+        // Depo yöneticisi (ADMIN) ise kendi deposunu otomatik seç ve kilitle
+        if (currentUser.role === "ADMIN" && currentUser.warehouseId) {
+            ticketWh.value = currentUser.warehouseId;
+            ticketWh.disabled = true;
+        }
     } catch (err) {
         console.error(err);
     }

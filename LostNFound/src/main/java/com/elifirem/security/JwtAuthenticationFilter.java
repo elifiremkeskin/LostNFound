@@ -43,7 +43,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             final String username = jwtService.extractUsername(jwt);
 
             if (username != null && SecurityContextHolder.getContext().getAuthentication() == null) {
-                User user = userRepository.findByUsernameAndIsDeletedFalse(username).orElse(null);
+                User user = userRepository.findByUsernameWithWarehouse(username).orElse(null);
 
                 if (user != null && jwtService.isTokenValid(jwt, user.getUsername())) {
                     var authority = new SimpleGrantedAuthority("ROLE_" + user.getRole().name());
