@@ -16,6 +16,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
     List<User> findAllByIsDeletedFalse();
     List<User> findByRoleAndIsDeletedFalse(ERole role);
     List<User> findByWarehouseIdAndIsDeletedFalse(Long warehouseId);
+    boolean existsByWarehouseIdAndRoleAndIsDeletedFalseAndIdNot(Long warehouseId, ERole role, Long id);
 
     @Query("SELECT u FROM User u LEFT JOIN FETCH u.warehouse WHERE u.username = :username AND u.isDeleted = false")
     Optional<User> findByUsernameWithWarehouse(@Param("username") String username);

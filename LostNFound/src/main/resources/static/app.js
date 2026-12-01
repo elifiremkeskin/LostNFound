@@ -28,7 +28,7 @@ async function apiFetch(endpoint, options = {}) {
 
     const data = await response.json();
     if (!response.ok) {
-        throw new Error(data.message || "İşlem sırasında bir hata oluştu.");
+        throw new Error(data.message || data.error || "İşlem sırasında bir hata oluştu.");
     }
     return data;
 }
@@ -56,10 +56,14 @@ document.addEventListener("DOMContentLoaded", async () => {
     document.getElementById("userFullName").textContent = currentUser.fullName;
     document.getElementById("userUsername").textContent = `@${currentUser.username}`;
     document.getElementById("userRoleBadge").textContent = currentUser.role;
+    document.getElementById("userAvatar").textContent = (currentUser.fullName || "?").trim().charAt(0).toUpperCase();
+    document.getElementById("todayChip").textContent =
+        new Date().toLocaleDateString("tr-TR", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
 
     // Rol Bazlı Menü ve Alan Renderlama
     if (currentUser.role === "ADMIN" || currentUser.role === "SUPER_ADMIN") {
         document.getElementById("adminMenuGroup").classList.remove("hidden");
+        document.getElementById("dashboardNavWrap").classList.remove("hidden");
         document.getElementById("externalContactWrapper").classList.remove("hidden");
     }
 
@@ -73,10 +77,23 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
 
     await loadInitialDropdowns();
-    await loadTickets();
+    // ADMIN ve SUPER_ADMIN genel bakış ekranıyla açılır, diğerleri kayıt listesiyle
+    switchSection(currentUser.role === "USER" ? "tickets-list" : "dashboard");
 });
 
 // Sol Menüden Sayfalar Arası Geçiş
+const PAGE_META = {
+    "dashboard": ["Genel Bakış", "Kayıp eşya sisteminin güncel özeti"],
+    "tickets-list": ["Tüm Kayıtlar & Arama", "Sistemdeki tüm kayıp ve bulunan eşya kayıtları"],
+    "ticket-create": ["Yeni İlan Oluştur", "Kayıp veya bulunan bir eşya için yeni kayıt açın"],
+    "my-tickets": ["Benim İlanlarım", "Sizin açtığınız kayıtlar"],
+    "match-tickets": ["Eşya Eşleştirme", "Kayıp ve bulunan kayıtları birbirine bağlayın"],
+    "users-manage": ["Kullanıcı Yönetimi", "Sistem kullanıcılarını görüntüleyin ve yönetin"],
+    "warehouses-manage": ["Depo / Şube Yönetimi", "Emanet depolarını ve yöneticilerini yönetin"],
+    "categories-manage": ["Kategori Yönetimi", "Eşya kategorilerini yönetin"],
+    "profile": ["Profilim", "Hesap bilgilerinizi görüntüleyin ve güncelleyin"]
+};
+
 function switchSection(sectionKey) {
     document.querySelectorAll(".app-section").forEach(sec => sec.classList.add("hidden"));
     document.getElementById(`section-${sectionKey}`).classList.remove("hidden");
@@ -85,16 +102,88 @@ function switchSection(sectionKey) {
     const activeBtn = document.querySelector(`.nav-item[data-target="${sectionKey}"]`);
     if (activeBtn) {
         activeBtn.classList.add("active");
-        document.getElementById("pageTitle").textContent = activeBtn.innerText.trim();
     }
+    const meta = PAGE_META[sectionKey];
+    if (meta) {
+        document.getElementById("pageTitle").textContent = meta[0];
+        document.getElementById("pageSubtitle").textContent = meta[1];
+    }
+    window.scrollTo({ top: 0 });
 
     // Seçilen sayfanın verilerini yükle
+    if (sectionKey === "dashboard") loadDashboard();
     if (sectionKey === "tickets-list") loadTickets();
     if (sectionKey === "my-tickets") loadMyTickets();
+    if (sectionKey === "match-tickets") { resetMatchSelection(); loadMatchLists(); }
     if (sectionKey === "users-manage") loadUsers();
     if (sectionKey === "warehouses-manage") loadWarehousesTable();
     if (sectionKey === "categories-manage") loadCategoriesTable();
+    if (sectionKey === "profile") loadProfile();
 }
+
+// --- Profilim ---
+function openProfile() {
+    switchSection("profile");
+}
+
+async function loadProfile() {
+    document.getElementById("profileUsername").textContent = currentUser.username;
+    document.getElementById("profileRole").textContent = currentUser.role;
+    document.getElementById("profileFullName").value = currentUser.fullName;
+    ["profileCurrentPassword", "profileNewPassword", "profileNewPassword2"]
+        .forEach(id => { document.getElementById(id).value = ""; });
+
+    const whRow = document.getElementById("profileWarehouseRow");
+    whRow.classList.add("hidden");
+    if (currentUser.role === "ADMIN" && currentUser.warehouseId) {
+        try {
+            const list = await apiFetch("/warehouses");
+            const w = list.find(x => x.id === currentUser.warehouseId);
+            if (w) {
+                document.getElementById("profileWarehouse").textContent = `${w.name} (${w.location})`;
+                whRow.classList.remove("hidden");
+            }
+        } catch (err) {
+            console.error(err);
+        }
+    }
+}
+
+document.getElementById("profileForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const newPassword = document.getElementById("profileNewPassword").value;
+    const newPassword2 = document.getElementById("profileNewPassword2").value;
+    const currentPassword = document.getElementById("profileCurrentPassword").value;
+
+    if (newPassword !== newPassword2) {
+        showToast("Yeni şifreler birbiriyle eşleşmiyor.", true);
+        return;
+    }
+    if (newPassword && !currentPassword) {
+        showToast("Şifre değiştirmek için mevcut şifrenizi girmelisiniz.", true);
+        return;
+    }
+
+    try {
+        const updated = await apiFetch("/users/me", {
+            method: "PUT",
+            body: JSON.stringify({
+                fullName: document.getElementById("profileFullName").value.trim(),
+                currentPassword: currentPassword || null,
+                newPassword: newPassword || null
+            })
+        });
+        // Oturum bilgisini ve kenar çubuğunu güncelle (token kullanıcı adına bağlı olduğundan geçerli kalır)
+        currentUser.fullName = updated.fullName;
+        localStorage.setItem("user_info", JSON.stringify(currentUser));
+        document.getElementById("userFullName").textContent = currentUser.fullName;
+        ["profileCurrentPassword", "profileNewPassword", "profileNewPassword2"]
+            .forEach(id => { document.getElementById(id).value = ""; });
+        showToast("Profil bilgileriniz güncellendi.");
+    } catch (err) {
+        showToast(err.message, true);
+    }
+});
 
 // Kategori ve Depo Seçim Kutularını Doldur
 async function loadInitialDropdowns() {
@@ -111,6 +200,12 @@ async function loadInitialDropdowns() {
             ticketCat.innerHTML += `<option value="${c.id}">${c.name}</option>`;
         });
 
+        // Eşleştirme sayfasındaki kategori filtreleri
+        ["matchLostCategory", "matchFoundCategory"].forEach(id => {
+            document.getElementById(id).innerHTML = `<option value="">Tüm Kategoriler</option>` +
+                categories.map(c => `<option value="${c.id}">${c.name}</option>`).join("");
+        });
+
         const warehouses = await apiFetch("/warehouses");
         const ticketWh = document.getElementById("ticketWarehouse");
         const userWh = document.getElementById("newUserWarehouse");
@@ -123,74 +218,261 @@ async function loadInitialDropdowns() {
             userWh.innerHTML += `<option value="${w.id}">${w.name}</option>`;
         });
 
-        // Depo yöneticisi (ADMIN) ise kendi deposunu otomatik seç ve kilitle
-        if (currentUser.role === "ADMIN" && currentUser.warehouseId) {
-            ticketWh.value = currentUser.warehouseId;
-            ticketWh.disabled = true;
-        }
+        applyDefaultWarehouse();
     } catch (err) {
         console.error(err);
     }
 }
 
+// Depo yöneticisi (ADMIN) ise kendi deposunu otomatik seç ve kilitle
+function applyDefaultWarehouse() {
+    if (currentUser.role === "ADMIN" && currentUser.warehouseId) {
+        const ticketWh = document.getElementById("ticketWarehouse");
+        ticketWh.value = currentUser.warehouseId;
+        ticketWh.disabled = true;
+    }
+}
+
 // 1. TÜM KAYITLARI LİSTELE
+let ticketsCache = {};
+let modalTicketId = null;
+
+const STATUS_LABELS = { OPEN: "Açık", MATCHED: "Eşleşti", RESOLVED: "Teslim Edildi", CLOSED: "İptal / Kapatıldı" };
+const STATUS_CLASSES = {
+    OPEN: "bg-slate-100 text-slate-700",
+    MATCHED: "bg-blue-100 text-blue-900",
+    RESOLVED: "bg-emerald-100 text-emerald-800",
+    CLOSED: "bg-red-100 text-red-700"
+};
+
+function typeBadge(type) {
+    return type === "LOST"
+        ? `<span class="px-2.5 py-1 text-xs font-semibold rounded-full bg-pink-100 text-pink-700">KAYIP</span>`
+        : `<span class="px-2.5 py-1 text-xs font-semibold rounded-full bg-sky-100 text-sky-800">BULUNAN</span>`;
+}
+
+function statusBadge(status) {
+    return `<span class="px-2.5 py-1 text-xs font-semibold rounded-full ${STATUS_CLASSES[status] || "bg-slate-100 text-slate-700"}">${STATUS_LABELS[status] || escapeHtml(status)}</span>`;
+}
+
+// Bir kayıt işleminden sonra görünür ekranı yeniler
+function refreshAfterTicketChange() {
+    const dash = document.getElementById("section-dashboard");
+    if (dash && !dash.classList.contains("hidden")) loadDashboard();
+    else loadTickets();
+}
+
 async function loadTickets() {
     const keyword = document.getElementById("filterKeyword").value;
     const type = document.getElementById("filterType").value;
     const status = document.getElementById("filterStatus").value;
     const categoryId = document.getElementById("filterCategory").value;
+    const startDate = document.getElementById("filterStartDate").value;
+    const endDate = document.getElementById("filterEndDate").value;
+
+    if (startDate && endDate && startDate > endDate) {
+        showToast("Başlangıç tarihi, bitiş tarihinden sonra olamaz.", true);
+        return;
+    }
 
     const params = new URLSearchParams();
     if (keyword) params.append("keyword", keyword);
     if (type) params.append("type", type);
     if (status) params.append("status", status);
     if (categoryId) params.append("categoryId", categoryId);
+    if (startDate) params.append("startDate", startDate);
+    if (endDate) params.append("endDate", endDate);
 
     try {
         const tickets = await apiFetch(`/tickets?${params.toString()}`);
+        ticketsCache = {};
+        tickets.forEach(t => { ticketsCache[t.id] = t; });
         const tbody = document.getElementById("ticketsTableBody");
-        tbody.innerHTML = tickets.map(t => {
-            const typeBadge = t.type === "LOST"
-                ? `<span class="px-2 py-1 text-xs font-semibold rounded bg-amber-100 text-amber-800">KAYIP</span>`
-                : `<span class="px-2 py-1 text-xs font-semibold rounded bg-sky-100 text-sky-800">BULUNAN</span>`;
-
-            const statusColors = {
-                OPEN: "bg-slate-100 text-slate-700",
-                MATCHED: "bg-indigo-100 text-indigo-800",
-                RESOLVED: "bg-emerald-100 text-emerald-800",
-                CLOSED: "bg-red-100 text-red-800"
-            };
-
-            const canDelete = currentUser.role !== "USER" || t.createdByUsername === currentUser.username;
-            const canResolve = currentUser.role !== "USER" && t.status === "MATCHED";
-
-            return `
-                <tr class="hover:bg-slate-50">
-                    <td class="py-3 px-4 font-mono text-xs text-slate-500">#${t.id}</td>
-                    <td class="py-3 px-4">${typeBadge}</td>
-                    <td class="py-3 px-4">
-                        <div class="font-semibold text-slate-800">${t.title}</div>
-                        <div class="text-xs text-slate-500">${t.description}</div>
-                    </td>
-                    <td class="py-3 px-4 text-slate-600">${t.categoryName || "-"}</td>
-                    <td class="py-3 px-4 text-xs text-slate-600">
-                        <div>${t.location}</div>
-                        <div class="text-blue-800 font-medium">${t.warehouseName || ""}</div>
-                    </td>
-                    <td class="py-3 px-4 text-xs text-slate-500">${t.eventDate}</td>
-                    <td class="py-3 px-4">
-                        <span class="px-2 py-1 text-xs font-semibold rounded ${statusColors[t.status] || ""}">${t.status}</span>
-                    </td>
-                    <td class="py-3 px-4 text-right space-x-2">
-                        ${canResolve ? `<button onclick="resolveTicket(${t.id})" class="text-xs bg-emerald-600 text-white px-2.5 py-1 rounded hover:bg-emerald-700">Teslim Et</button>` : ""}
-                        ${canDelete ? `<button onclick="deleteTicket(${t.id})" class="text-xs text-red-600 hover:underline">Sil</button>` : ""}
-                    </td>
-                </tr>
-            `;
-        }).join("") || `<tr><td colspan="8" class="py-6 text-center text-slate-400">Kayıt bulunamadı.</td></tr>`;
+        document.getElementById("ticketCount").textContent = `${tickets.length} kayıt`;
+        tbody.innerHTML = tickets.map(t => `
+            <tr class="hover:bg-sky-50/60 cursor-pointer" onclick="openTicketModal(${t.id})">
+                <td class="py-4 px-5 font-mono text-xs text-slate-400">#${t.id}</td>
+                <td class="py-4 px-4">${typeBadge(t.type)}</td>
+                <td class="py-4 px-4 max-w-xs">
+                    <div class="font-semibold text-slate-800 truncate">${escapeHtml(t.title)}</div>
+                    <div class="text-xs text-slate-500 truncate">${escapeHtml(t.description)}</div>
+                </td>
+                <td class="py-4 px-4 text-slate-600">${escapeHtml(t.categoryName || "-")}</td>
+                <td class="py-4 px-4 text-xs text-slate-600">
+                    <div>${escapeHtml(t.location)}</div>
+                    <div class="text-blue-800 font-medium">${escapeHtml(t.warehouseName || "")}</div>
+                </td>
+                <td class="py-4 px-4 text-xs text-slate-500 whitespace-nowrap">${escapeHtml(t.eventDate)}</td>
+                <td class="py-4 px-4">${statusBadge(t.status)}</td>
+                <td class="py-4 px-5 text-right">
+                    <span class="inline-block text-xs font-semibold text-blue-900 bg-sky-100 hover:bg-sky-200 px-3 py-1.5 rounded-lg">Detay ›</span>
+                </td>
+            </tr>
+        `).join("") || `<tr><td colspan="8" class="py-14 text-center">
+                <div class="text-slate-400 text-sm">Filtrelere uygun kayıt bulunamadı.</div>
+                <div class="text-xs text-slate-400 mt-1">Filtreleri değiştirmeyi veya temizlemeyi deneyin.</div>
+            </td></tr>`;
     } catch (err) {
         showToast(err.message, true);
     }
+}
+
+// --- Kayıt Detay Penceresi ---
+// Yetki kararları backend'dedir: butonlar gösterilir, backend reddederse hata mesajı pencerede gösterilir.
+function openTicketModal(id) {
+    const t = ticketsCache[id];
+    if (!t) return;
+    modalTicketId = id;
+
+    const statusLabels = { OPEN: "Açık", MATCHED: "Eşleşti", RESOLVED: "Teslim Edildi", CLOSED: "Kapatıldı" };
+    const setText = (elId, value) => { document.getElementById(elId).textContent = value || "-"; };
+    const fmtDateTime = v => v ? v.replace("T", " ").substring(0, 16) : "-";
+
+    document.getElementById("ticketModalError").classList.add("hidden");
+    setText("ticketModalTitle", t.title);
+    setText("ticketViewId", "#" + t.id);
+    setText("ticketViewType", t.type === "LOST" ? "Kayıp (LOST)" : "Bulunan (FOUND)");
+    setText("ticketViewStatus", `${statusLabels[t.status] || t.status} (${t.status})`);
+    setText("ticketViewDescription", t.description);
+    setText("ticketViewCategory", t.categoryName);
+    setText("ticketViewLocation", t.location);
+    setText("ticketViewDate", t.eventDate);
+    setText("ticketViewWarehouse", t.warehouseName);
+    setText("ticketViewCreatedBy", t.createdByFullName);
+    setText("ticketViewContact", t.externalContactInfo);
+    setText("ticketViewMatched", t.matchedTicketId ? "#" + t.matchedTicketId : null);
+    setText("ticketViewCreatedAt", fmtDateTime(t.createdAt));
+
+    // Teslim Et yalnızca MATCHED durumunda gösterilir; kimin yapabileceğine backend karar verir
+    document.getElementById("ticketResolveBtn").classList.toggle("hidden", t.status !== "MATCHED");
+    document.getElementById("ticketModal").classList.remove("hidden");
+}
+
+function closeTicketModal() {
+    document.getElementById("ticketModal").classList.add("hidden");
+    modalTicketId = null;
+}
+
+function showTicketModalError(message) {
+    const box = document.getElementById("ticketModalError");
+    box.textContent = message;
+    box.classList.remove("hidden");
+}
+
+async function modalDeleteTicket() {
+    if (!modalTicketId || !confirm("Bu ilanı silmek istediğinize emin misiniz?")) return;
+    try {
+        await apiFetch(`/tickets/${modalTicketId}`, { method: "DELETE" });
+        closeTicketModal();
+        showToast("Kayıt sistemden kaldırıldı (Soft Delete).");
+        refreshAfterTicketChange();
+    } catch (err) {
+        showTicketModalError(err.message);
+    }
+}
+
+async function modalResolveTicket() {
+    if (!modalTicketId) return;
+    try {
+        await apiFetch(`/tickets/${modalTicketId}/status`, {
+            method: "PATCH",
+            body: JSON.stringify({ status: "RESOLVED" })
+        });
+        closeTicketModal();
+        showToast("Eşya teslim edildi olarak işaretlendi.");
+        refreshAfterTicketChange();
+    } catch (err) {
+        showTicketModalError(err.message);
+    }
+}
+
+document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") { closeTicketModal(); closeUserModal(); closeWarehouseModal(); }
+});
+
+// --- Genel Bakış (Dashboard) ---
+// Sayılar mevcut GET /tickets sonucundan hesaplanır; backend'e yeni bir kural eklenmemiştir.
+async function loadDashboard() {
+    document.getElementById("dashGreeting").textContent = `Merhaba, ${(currentUser.fullName || "").split(" ")[0]}`;
+    try {
+        const tickets = await apiFetch("/tickets");
+        ticketsCache = {};
+        tickets.forEach(t => { ticketsCache[t.id] = t; });
+
+        const total = tickets.length;
+        const count = fn => tickets.filter(fn).length;
+        const pct = n => total ? Math.round((n / total) * 100) : 0;
+
+        const stats = {
+            dashLost: count(t => t.type === "LOST"),
+            dashFound: count(t => t.type === "FOUND"),
+            dashResolved: count(t => t.status === "RESOLVED"),
+            dashClosed: count(t => t.status === "CLOSED")
+        };
+        const captions = {
+            dashLost: "Kayıp bildirimi", dashFound: "Bulunan eşya kaydı",
+            dashResolved: "Sahibine teslim edildi", dashClosed: "İptal edilen / kapatılan"
+        };
+        Object.entries(stats).forEach(([id, n]) => {
+            document.getElementById(`${id}Count`).textContent = n;
+            document.getElementById(`${id}Bar`).style.width = `${pct(n)}%`;
+            document.getElementById(`${id}Caption`).textContent = `${captions[id]} · %${pct(n)}`;
+        });
+
+        // Durum dağılımı
+        const statusDefs = [
+            ["OPEN", "bg-slate-400"], ["MATCHED", "bg-blue-500"],
+            ["RESOLVED", "bg-emerald-500"], ["CLOSED", "bg-red-400"]
+        ];
+        document.getElementById("dashStatusBar").innerHTML = statusDefs.map(([st, color]) => {
+            const n = count(t => t.status === st);
+            return n ? `<div class="${color} h-full" style="width:${pct(n)}%" title="${STATUS_LABELS[st]}: ${n}"></div>` : "";
+        }).join("");
+        document.getElementById("dashStatusLegend").innerHTML = statusDefs.map(([st, color]) => `
+            <div class="flex items-center justify-between">
+                <span class="flex items-center gap-2 text-slate-600"><span class="w-2.5 h-2.5 rounded-full ${color}"></span>${STATUS_LABELS[st]}</span>
+                <span class="font-semibold text-slate-800">${count(t => t.status === st)}</span>
+            </div>`).join("");
+
+        // Son 7 gün
+        const days = [];
+        for (let i = 6; i >= 0; i--) {
+            const d = new Date();
+            d.setDate(d.getDate() - i);
+            days.push({
+                key: d.toLocaleDateString("sv-SE"),
+                label: d.toLocaleDateString("tr-TR", { weekday: "short" })
+            });
+        }
+        const perDay = days.map(d => tickets.filter(t => (t.createdAt || "").slice(0, 10) === d.key).length);
+        const max = Math.max(1, ...perDay);
+        document.getElementById("dashWeek").innerHTML = days.map((d, i) => `
+            <div class="flex-1 flex flex-col items-center justify-end gap-1.5 h-full">
+                <span class="text-[11px] font-semibold text-slate-600">${perDay[i]}</span>
+                <div class="w-full rounded-t-md ${i === days.length - 1 ? "bg-pink-400" : "bg-sky-300"}" style="height:${4 + Math.round((perDay[i] / max) * 72)}px"></div>
+                <span class="text-[10px] text-slate-400">${escapeHtml(d.label)}</span>
+            </div>`).join("");
+
+        // Son kayıtlar
+        const recent = [...tickets].sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))).slice(0, 6);
+        document.getElementById("dashRecent").innerHTML = recent.map(t => `
+            <button type="button" onclick="openTicketModal(${t.id})" class="w-full text-left px-5 py-3.5 flex items-center gap-4 hover:bg-slate-50 transition">
+                ${typeBadge(t.type)}
+                <div class="min-w-0 flex-1">
+                    <div class="font-semibold text-sm text-slate-800 truncate">${escapeHtml(t.title)}</div>
+                    <div class="text-xs text-slate-500 truncate">${escapeHtml(t.categoryName || "-")} · ${escapeHtml(t.location)} · ${escapeHtml(t.eventDate)}</div>
+                </div>
+                ${statusBadge(t.status)}
+            </button>`).join("") || `<div class="py-12 text-center text-sm text-slate-400">Henüz kayıt bulunmuyor.</div>`;
+    } catch (err) {
+        showToast(err.message, true);
+    }
+}
+
+function clearFilters() {
+    ["filterKeyword", "filterType", "filterStatus", "filterCategory", "filterStartDate", "filterEndDate"]
+        .forEach(id => document.getElementById(id).value = "");
+    loadTickets();
 }
 
 // 2. YENİ İLAN OLUŞTUR
@@ -210,6 +492,7 @@ document.getElementById("createTicketForm").addEventListener("submit", async (e)
     try {
         await apiFetch("/tickets", { method: "POST", body: JSON.stringify(body) });
         e.target.reset();
+        applyDefaultWarehouse(); // reset() depo seçimini sıfırladığı için ADMIN'in deposunu tekrar seç
         showToast("İlan başarıyla oluşturuldu.");
         switchSection("tickets-list");
     } catch (err) {
@@ -224,10 +507,10 @@ async function loadMyTickets() {
         document.getElementById("myTicketsTableBody").innerHTML = tickets.map(t => `
             <tr class="hover:bg-slate-50">
                 <td class="py-3 px-4 font-mono text-xs">#${t.id}</td>
-                <td class="py-3 px-4 font-semibold">${t.type}</td>
-                <td class="py-3 px-4">${t.title}</td>
+                <td class="py-3 px-4">${typeBadge(t.type)}</td>
+                <td class="py-3 px-4">${escapeHtml(t.title)}</td>
                 <td class="py-3 px-4">${t.categoryName || "-"}</td>
-                <td class="py-3 px-4"><span class="px-2 py-1 text-xs rounded bg-slate-100">${t.status}</span></td>
+                <td class="py-3 px-4">${statusBadge(t.status)}</td>
                 <td class="py-3 px-4 text-right">
                     <button onclick="deleteTicket(${t.id})" class="text-xs text-red-600 hover:underline">Sil</button>
                 </td>
@@ -264,33 +547,140 @@ async function deleteTicket(id) {
 }
 
 // 4. EŞYA EŞLEŞTİRME
-document.getElementById("matchTicketsForm").addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const lostId = document.getElementById("lostTicketId").value;
-    const foundId = document.getElementById("foundTicketId").value;
+const matchState = { lost: null, found: null };   // seçili kayıtlar
+const matchCache = { lost: {}, found: {} };        // listelenen kayıtlar (id -> kayıt)
+
+function escapeHtml(value) {
+    return String(value ?? "").replace(/[&<>"']/g, ch => (
+        { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]
+    ));
+}
+
+function matchPrefix(kind) {
+    return kind === "lost" ? "matchLost" : "matchFound";
+}
+
+function loadMatchLists() {
+    loadMatchList("lost");
+    loadMatchList("found");
+}
+
+async function loadMatchList(kind) {
+    const p = matchPrefix(kind);
+    const keyword = document.getElementById(`${p}Keyword`).value;
+    const categoryId = document.getElementById(`${p}Category`).value;
+    const startDate = document.getElementById(`${p}StartDate`).value;
+    const endDate = document.getElementById(`${p}EndDate`).value;
+
+    if (startDate && endDate && startDate > endDate) {
+        showToast("Başlangıç tarihi, bitiş tarihinden sonra olamaz.", true);
+        return;
+    }
+
+    // Sadece OPEN durumundaki ilgili türdeki kayıtlar listelenir
+    const params = new URLSearchParams({ type: kind === "lost" ? "LOST" : "FOUND", status: "OPEN" });
+    if (keyword) params.append("keyword", keyword);
+    if (categoryId) params.append("categoryId", categoryId);
+    if (startDate) params.append("startDate", startDate);
+    if (endDate) params.append("endDate", endDate);
 
     try {
-        await apiFetch(`/tickets/match?lostTicketId=${lostId}&foundTicketId=${foundId}`, { method: "POST" });
-        e.target.reset();
-        showToast("Kayıp ve bulunan eşya kayıtları başarıyla eşleştirildi.");
+        const tickets = await apiFetch(`/tickets?${params.toString()}`);
+        matchCache[kind] = {};
+        tickets.forEach(t => { matchCache[kind][t.id] = t; });
+
+        document.getElementById(`${p}List`).innerHTML = tickets.map(t => `
+            <button type="button" data-id="${t.id}" onclick="selectMatchTicket('${kind}', ${t.id})"
+                    class="match-item w-full text-left px-4 py-3 border-b border-slate-100 border-l-4 border-l-transparent hover:bg-slate-50 transition">
+                <div class="flex items-center justify-between">
+                    <span class="font-semibold text-sm text-slate-800">${escapeHtml(t.title)}</span>
+                    <span class="font-mono text-xs text-slate-400">#${t.id}</span>
+                </div>
+                <div class="text-xs text-slate-500 mt-0.5">${escapeHtml(t.description)}</div>
+                <div class="text-xs text-slate-500 mt-1">
+                    ${escapeHtml(t.categoryName || "-")} · ${escapeHtml(t.location)} · ${escapeHtml(t.eventDate)}
+                    ${t.warehouseName ? ` · <span class="text-blue-800 font-medium">${escapeHtml(t.warehouseName)}</span>` : ""}
+                </div>
+            </button>
+        `).join("") || `<div class="p-6 text-center text-xs text-slate-400">Kayıt bulunamadı.</div>`;
+
+        refreshMatchHighlight(kind);
     } catch (err) {
         showToast(err.message, true);
     }
-});
+}
+
+function clearMatchFilters(kind) {
+    const p = matchPrefix(kind);
+    ["Keyword", "Category", "StartDate", "EndDate"].forEach(s => { document.getElementById(`${p}${s}`).value = ""; });
+    loadMatchList(kind);
+}
+
+function selectMatchTicket(kind, id) {
+    matchState[kind] = matchCache[kind][id] || null;
+    refreshMatchHighlight(kind);
+    updateMatchSummary();
+}
+
+function refreshMatchHighlight(kind) {
+    const selectedId = matchState[kind] ? String(matchState[kind].id) : null;
+    document.querySelectorAll(`#${matchPrefix(kind)}List .match-item`).forEach(el => {
+        const isSelected = el.dataset.id === selectedId;
+        el.classList.toggle("bg-blue-50", isSelected);
+        el.classList.toggle("border-l-blue-700", isSelected);
+        el.classList.toggle("border-l-transparent", !isSelected);
+    });
+}
+
+function updateMatchSummary() {
+    const lost = matchState.lost;
+    const found = matchState.found;
+    const label = t => t ? `<b>#${t.id} ${escapeHtml(t.title)}</b>` : `<span class="text-slate-400">seçilmedi</span>`;
+    document.getElementById("matchSummary").innerHTML =
+        `Kayıp: ${label(lost)} &nbsp;↔&nbsp; Bulunan: ${label(found)}`;
+    document.getElementById("matchSubmitBtn").disabled = !(lost && found);
+}
+
+function resetMatchSelection() {
+    matchState.lost = null;
+    matchState.found = null;
+    updateMatchSummary();
+}
+
+async function submitMatch() {
+    if (!matchState.lost || !matchState.found) return;
+
+    try {
+        await apiFetch(`/tickets/match?lostTicketId=${matchState.lost.id}&foundTicketId=${matchState.found.id}`, { method: "POST" });
+        showToast("Kayıp ve bulunan eşya kayıtları başarıyla eşleştirildi.");
+        resetMatchSelection();
+        loadMatchLists();
+    } catch (err) {
+        showToast(err.message, true);
+    }
+}
 
 // 5. KULLANICI YÖNETİMİ
+let usersCache = {};
+let modalUserId = null;
+
 async function loadUsers() {
     try {
         const users = await apiFetch("/users");
+        usersCache = {};
+        users.forEach(u => { usersCache[u.id] = u; });
+
+        // Satıra tıklayarak detay/düzenleme yalnızca SUPER_ADMIN için açılır
+        const rowClickable = currentUser.role === "SUPER_ADMIN";
         document.getElementById("usersTableBody").innerHTML = users.map(u => `
-            <tr class="hover:bg-slate-50">
+            <tr class="hover:bg-slate-50 ${rowClickable ? "cursor-pointer" : ""}" ${rowClickable ? `onclick="openUserModal(${u.id})"` : ""}>
                 <td class="py-3 px-4 font-mono text-xs">#${u.id}</td>
                 <td class="py-3 px-4 font-semibold">${u.username}</td>
                 <td class="py-3 px-4">${u.fullName}</td>
                 <td class="py-3 px-4"><span class="px-2 py-0.5 text-xs rounded bg-blue-100 text-blue-900 font-semibold">${u.role}</span></td>
                 <td class="py-3 px-4 text-xs text-slate-500">${u.warehouseName || "-"}</td>
                 <td class="py-3 px-4 text-right">
-                    <button onclick="deleteUser(${u.id})" class="text-xs text-red-600 hover:underline">Sil</button>
+                    <button onclick="event.stopPropagation(); deleteUser(${u.id})" class="text-xs text-red-600 hover:underline">Sil</button>
                 </td>
             </tr>
         `).join("");
@@ -298,6 +688,98 @@ async function loadUsers() {
         showToast(err.message, true);
     }
 }
+
+// --- Kullanıcı Detay / Düzenleme Penceresi (SUPER_ADMIN) ---
+function openUserModal(id) {
+    const u = usersCache[id];
+    if (!u) return;
+    modalUserId = id;
+
+    document.getElementById("userModalError").classList.add("hidden");
+    document.getElementById("userModalTitle").textContent = u.fullName;
+    document.getElementById("userViewUsername").textContent = u.username;
+    document.getElementById("userViewFullName").textContent = u.fullName;
+    document.getElementById("userViewRole").textContent = u.role;
+    document.getElementById("userViewWarehouse").textContent = u.warehouseName || "-";
+    document.getElementById("userViewCreatedAt").textContent = u.createdAt ? u.createdAt.replace("T", " ").substring(0, 16) : "-";
+
+    // Kendi hesabını bu pencereden düzenleme (oturum bilgisi bozulmasın); profil sayfası ayrı bir görev
+    const isSelf = u.id === currentUser.userId;
+    document.getElementById("userEditBtn").classList.toggle("hidden", isSelf);
+    document.getElementById("userSelfNote").classList.toggle("hidden", !isSelf);
+
+    document.getElementById("userViewPanel").classList.remove("hidden");
+    document.getElementById("userEditForm").classList.add("hidden");
+    document.getElementById("userModal").classList.remove("hidden");
+}
+
+function closeUserModal() {
+    document.getElementById("userModal").classList.add("hidden");
+    modalUserId = null;
+}
+
+async function startUserEdit() {
+    const u = usersCache[modalUserId];
+    if (!u) return;
+
+    document.getElementById("userEditUsername").value = u.username;
+    document.getElementById("userEditFullName").value = u.fullName;
+    document.getElementById("userEditPassword").value = "";
+    document.getElementById("userModalError").classList.add("hidden");
+
+    const whWrapper = document.getElementById("userEditWarehouseWrapper");
+    const isAdminUser = u.role === "ADMIN";
+    whWrapper.classList.toggle("hidden", !isAdminUser);
+
+    if (isAdminUser) {
+        try {
+            const warehouses = await apiFetch("/warehouses");
+            const sel = document.getElementById("userEditWarehouse");
+            sel.innerHTML = warehouses.map(w =>
+                `<option value="${w.id}">${escapeHtml(w.name)} (${escapeHtml(w.location)})</option>`).join("");
+            if (u.warehouseId) sel.value = u.warehouseId;
+        } catch (err) {
+            showUserModalError(err.message);
+            return;
+        }
+    }
+
+    document.getElementById("userViewPanel").classList.add("hidden");
+    document.getElementById("userEditForm").classList.remove("hidden");
+}
+
+function cancelUserEdit() {
+    openUserModal(modalUserId);
+}
+
+function showUserModalError(message) {
+    const box = document.getElementById("userModalError");
+    box.textContent = message;
+    box.classList.remove("hidden");
+}
+
+document.getElementById("userEditForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const u = usersCache[modalUserId];
+    if (!u) return;
+
+    const password = document.getElementById("userEditPassword").value;
+    const body = {
+        username: document.getElementById("userEditUsername").value.trim(),
+        fullName: document.getElementById("userEditFullName").value.trim(),
+        password: password ? password : null,
+        warehouseId: u.role === "ADMIN" ? Number(document.getElementById("userEditWarehouse").value) : null
+    };
+
+    try {
+        await apiFetch(`/users/${modalUserId}`, { method: "PUT", body: JSON.stringify(body) });
+        closeUserModal();
+        showToast("Kullanıcı bilgileri güncellendi.");
+        loadUsers();
+    } catch (err) {
+        showUserModalError(err.message);
+    }
+});
 
 document.getElementById("createUserForm").addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -331,15 +813,22 @@ async function deleteUser(id) {
 }
 
 // 6. DEPO YÖNETİMİ
+let warehousesCache = {};
+let modalWarehouseId = null;
+
 async function loadWarehousesTable() {
     try {
         const list = await apiFetch("/warehouses");
+        warehousesCache = {};
+        list.forEach(w => { warehousesCache[w.id] = w; });
         document.getElementById("warehousesTableBody").innerHTML = list.map(w => `
-            <tr class="hover:bg-slate-50">
+            <tr class="hover:bg-slate-50 cursor-pointer" onclick="openWarehouseModal(${w.id})">
                 <td class="py-3 px-4 font-mono text-xs">#${w.id}</td>
-                <td class="py-3 px-4 font-semibold">${w.name}</td>
-                <td class="py-3 px-4 text-slate-600">${w.location}</td>
-                <td class="py-3 px-4 text-right">
+                <td class="py-3 px-4 font-semibold">${escapeHtml(w.name)}</td>
+                <td class="py-3 px-4 text-slate-600">${escapeHtml(w.location)}</td>
+                <td class="py-3 px-4 text-slate-600">${w.adminFullName ? escapeHtml(w.adminFullName) : `<span class="text-slate-400">Atanmamış</span>`}</td>
+                <td class="py-3 px-4 text-right space-x-3" onclick="event.stopPropagation()">
+                    <button onclick="openWarehouseModal(${w.id})" class="text-xs text-blue-800 hover:underline">Düzenle</button>
                     <button onclick="deleteWarehouse(${w.id})" class="text-xs text-red-600 hover:underline">Sil</button>
                 </td>
             </tr>
@@ -348,6 +837,61 @@ async function loadWarehousesTable() {
         showToast(err.message, true);
     }
 }
+
+function showWarehouseModalError(message) {
+    const box = document.getElementById("warehouseModalError");
+    box.textContent = message;
+    box.classList.remove("hidden");
+}
+
+async function openWarehouseModal(id) {
+    const w = warehousesCache[id];
+    if (!w) return;
+    modalWarehouseId = id;
+
+    document.getElementById("warehouseModalError").classList.add("hidden");
+    document.getElementById("warehouseEditName").value = w.name;
+    document.getElementById("warehouseEditLocation").value = w.location;
+
+    const sel = document.getElementById("warehouseEditAdmin");
+    sel.innerHTML = `<option value="">${w.adminId ? "(Mevcut yönetici korunsun)" : "(Atanmamış)"}</option>`;
+    try {
+        const users = await apiFetch("/users");
+        users.filter(u => u.role === "ADMIN").forEach(u => {
+            const where = u.warehouseName ? ` — şu an: ${u.warehouseName}` : "";
+            sel.innerHTML += `<option value="${u.id}">${escapeHtml(u.fullName)} (${escapeHtml(u.username)})${escapeHtml(where)}</option>`;
+        });
+        if (w.adminId) sel.value = String(w.adminId);
+    } catch (err) {
+        showWarehouseModalError(err.message);
+    }
+    document.getElementById("warehouseModal").classList.remove("hidden");
+}
+
+function closeWarehouseModal() {
+    document.getElementById("warehouseModal").classList.add("hidden");
+    modalWarehouseId = null;
+}
+
+document.getElementById("warehouseEditForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!modalWarehouseId) return;
+    const adminValue = document.getElementById("warehouseEditAdmin").value;
+    const body = {
+        name: document.getElementById("warehouseEditName").value.trim(),
+        location: document.getElementById("warehouseEditLocation").value.trim(),
+        adminId: adminValue ? Number(adminValue) : null
+    };
+    try {
+        await apiFetch(`/warehouses/${modalWarehouseId}`, { method: "PUT", body: JSON.stringify(body) });
+        closeWarehouseModal();
+        showToast("Depo bilgileri güncellendi.");
+        loadWarehousesTable();
+        loadInitialDropdowns();
+    } catch (err) {
+        showWarehouseModalError(err.message);
+    }
+});
 
 document.getElementById("createWarehouseForm").addEventListener("submit", async (e) => {
     e.preventDefault();

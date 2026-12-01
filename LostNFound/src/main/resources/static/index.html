@@ -8,21 +8,35 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <style>
         body { font-family: 'Inter', sans-serif; }
+        /* Not: Tailwind v3 CDN'de 'shadow-xs' yoktur; kartların gölgesiz kalmaması için burada tanımlandı */
+        .shadow-xs { box-shadow: 0 1px 2px rgba(15,23,42,.06), 0 1px 3px rgba(15,23,42,.05); }
+        .nav-item { color: #cbd5e1; }
         .nav-item.active {
-            background-color: #1e3a8a; /* blue-900 */
+            background: rgba(56,189,248,.14);
             color: #ffffff;
-            border-left: 4px solid #38bdf8;
+            box-shadow: inset 3px 0 0 #f472b6; /* pembe vurgu */
         }
+        input[type=text], input[type=password], input[type=number], input[type=date], select, textarea {
+            background: #fff; color: #1e293b; transition: border-color .15s, box-shadow .15s;
+        }
+        input:focus, select:focus, textarea:focus {
+            outline: none; border-color: #38bdf8 !important; box-shadow: 0 0 0 3px rgba(56,189,248,.25);
+        }
+        .app-section .rounded-xl { border-radius: 1rem; }
+        thead th { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: #64748b; }
+        tbody tr { transition: background-color .12s; }
+        .stat-card { transition: transform .15s, box-shadow .15s; }
+        .stat-card:hover { transform: translateY(-2px); box-shadow: 0 8px 20px rgba(15,23,42,.08); }
     </style>
 </head>
-<body class="bg-slate-100 text-slate-800 min-h-screen flex">
+<body class="bg-[#f3f6fb] text-slate-800 min-h-screen flex">
 
 <!-- SOL YÖNLENDİRME MENÜSÜ (SIDEBAR) -->
 <aside class="w-68 bg-blue-950 text-slate-200 flex flex-col justify-between min-h-screen shrink-0 shadow-lg" style="width: 270px;">
     <div>
         <!-- Kurum Başlığı -->
         <div class="p-5 border-b border-blue-900 flex items-center space-x-3">
-            <div class="w-10 h-10 bg-white text-blue-950 rounded-lg flex items-center justify-center font-bold text-lg shrink-0">
+            <div class="w-10 h-10 bg-gradient-to-br from-sky-300 to-pink-300 text-blue-950 rounded-xl flex items-center justify-center font-bold text-lg shrink-0">
                 KE
             </div>
             <div>
@@ -32,31 +46,44 @@
         </div>
 
         <!-- Kullanıcı Bilgi Kartı -->
-        <div class="p-4 m-3 bg-blue-900/60 rounded-lg border border-blue-800">
-            <div id="userFullName" class="text-sm font-semibold text-white">Yükleniyor...</div>
-            <div class="flex items-center justify-between mt-1.5">
-                <span id="userRoleBadge" class="text-[11px] font-semibold px-2 py-0.5 rounded bg-sky-500/20 text-sky-300 border border-sky-400/30">ROL</span>
-                <span id="userUsername" class="text-xs text-blue-300 font-mono">@user</span>
+        <div onclick="openProfile()" title="Profilim" role="button" tabindex="0" onkeydown="if (event.key === 'Enter') openProfile()"
+             class="p-3.5 m-3 bg-white/5 hover:bg-white/10 rounded-xl border border-white/10 cursor-pointer transition">
+            <div class="flex items-center gap-3">
+                <div id="userAvatar" class="w-10 h-10 rounded-full bg-pink-400 text-blue-950 font-bold flex items-center justify-center shrink-0">?</div>
+                <div class="min-w-0">
+                    <div id="userFullName" class="text-sm font-semibold text-white truncate">Yükleniyor...</div>
+                    <span id="userUsername" class="text-xs text-blue-300 font-mono">@user</span>
+                </div>
+            </div>
+            <div class="flex items-center justify-between mt-3">
+                <span id="userRoleBadge" class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-sky-400/20 text-sky-200 border border-sky-300/30">ROL</span>
+                <span class="text-[11px] text-blue-300/80">Profilimi düzenle ›</span>
             </div>
         </div>
 
         <!-- Dinamik Menü Seçenekleri -->
         <nav class="mt-2 px-3 space-y-1" id="sidebarMenu">
+            <div id="dashboardNavWrap" class="hidden pb-2">
+                <button onclick="switchSection('dashboard')" data-target="dashboard"
+                        class="nav-item w-full flex items-center space-x-3 px-3 py-2.5 rounded-lg text-sm font-medium text-left hover:bg-white/10 transition">
+                    <span class="shrink-0"><svg class="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></span><span>Genel Bakış</span>
+                </button>
+            </div>
             <p class="px-3 pt-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-blue-400">Genel İşlemler</p>
 
             <button onclick="switchSection('tickets-list')" data-target="tickets-list"
-                    class="nav-item active w-full flex items-center space-x-3 px-3 py-2.5 rounded-lg text-sm font-medium text-left hover:bg-blue-900 transition">
-                <span>📋</span><span>Tüm Kayıtlar & Arama</span>
+                    class="nav-item active w-full flex items-center space-x-3 px-3 py-2.5 rounded-lg text-sm font-medium text-left hover:bg-white/10 transition">
+                <span class="shrink-0"><svg class="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg></span><span>Tüm Kayıtlar & Arama</span>
             </button>
 
             <button onclick="switchSection('ticket-create')" data-target="ticket-create"
-                    class="nav-item w-full flex items-center space-x-3 px-3 py-2.5 rounded-lg text-sm font-medium text-left hover:bg-blue-900 transition">
-                <span>➕</span><span>Yeni İlan Oluştur</span>
+                    class="nav-item w-full flex items-center space-x-3 px-3 py-2.5 rounded-lg text-sm font-medium text-left hover:bg-white/10 transition">
+                <span class="shrink-0"><svg class="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg></span><span>Yeni İlan Oluştur</span>
             </button>
 
             <button onclick="switchSection('my-tickets')" data-target="my-tickets"
-                    class="nav-item w-full flex items-center space-x-3 px-3 py-2.5 rounded-lg text-sm font-medium text-left hover:bg-blue-900 transition">
-                <span>🗂️</span><span>Benim İlanlarım</span>
+                    class="nav-item w-full flex items-center space-x-3 px-3 py-2.5 rounded-lg text-sm font-medium text-left hover:bg-white/10 transition">
+                <span class="shrink-0"><svg class="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span><span>Benim İlanlarım</span>
             </button>
 
             <!-- Sadece ADMIN ve SUPER_ADMIN Görebilir -->
@@ -64,13 +91,13 @@
                 <p class="px-3 pt-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-blue-400">Depo & Yönetim</p>
 
                 <button onclick="switchSection('match-tickets')" data-target="match-tickets"
-                        class="nav-item w-full flex items-center space-x-3 px-3 py-2.5 rounded-lg text-sm font-medium text-left hover:bg-blue-900 transition">
-                    <span>🔗</span><span>Eşya Eşleştirme</span>
+                        class="nav-item w-full flex items-center space-x-3 px-3 py-2.5 rounded-lg text-sm font-medium text-left hover:bg-white/10 transition">
+                    <span class="shrink-0"><svg class="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.07 0l3-3a5 5 0 0 0-7.07-7.07l-1 1"/><path d="M14 11a5 5 0 0 0-7.07 0l-3 3a5 5 0 0 0 7.07 7.07l1-1"/></svg></span><span>Eşya Eşleştirme</span>
                 </button>
 
                 <button onclick="switchSection('users-manage')" data-target="users-manage"
-                        class="nav-item w-full flex items-center space-x-3 px-3 py-2.5 rounded-lg text-sm font-medium text-left hover:bg-blue-900 transition">
-                    <span>👥</span><span>Kullanıcı Yönetimi</span>
+                        class="nav-item w-full flex items-center space-x-3 px-3 py-2.5 rounded-lg text-sm font-medium text-left hover:bg-white/10 transition">
+                    <span class="shrink-0"><svg class="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5a6.5 6.5 0 0 1 3.5 5.5"/></svg></span><span>Kullanıcı Yönetimi</span>
                 </button>
             </div>
 
@@ -79,23 +106,23 @@
                 <p class="px-3 pt-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-blue-400">Sistem Tanımları</p>
 
                 <button onclick="switchSection('warehouses-manage')" data-target="warehouses-manage"
-                        class="nav-item w-full flex items-center space-x-3 px-3 py-2.5 rounded-lg text-sm font-medium text-left hover:bg-blue-900 transition">
-                    <span>🏢</span><span>Depo / Şube Yönetimi</span>
+                        class="nav-item w-full flex items-center space-x-3 px-3 py-2.5 rounded-lg text-sm font-medium text-left hover:bg-white/10 transition">
+                    <span class="shrink-0"><svg class="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21V5a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v16"/><path d="M14 9h5a1 1 0 0 1 1 1v11"/><path d="M8 8h2M8 12h2M8 16h2M3 21h18"/></svg></span><span>Depo / Şube Yönetimi</span>
                 </button>
 
                 <button onclick="switchSection('categories-manage')" data-target="categories-manage"
-                        class="nav-item w-full flex items-center space-x-3 px-3 py-2.5 rounded-lg text-sm font-medium text-left hover:bg-blue-900 transition">
-                    <span>🏷️</span><span>Kategori Yönetimi</span>
+                        class="nav-item w-full flex items-center space-x-3 px-3 py-2.5 rounded-lg text-sm font-medium text-left hover:bg-white/10 transition">
+                    <span class="shrink-0"><svg class="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9z"/><circle cx="8" cy="8" r="1.2"/></svg></span><span>Kategori Yönetimi</span>
                 </button>
             </div>
         </nav>
     </div>
 
     <!-- Çıkış Butonu -->
-    <div class="p-4 border-t border-blue-900">
+    <div class="p-4 border-t border-white/10">
         <button onclick="logout()"
-                class="w-full flex items-center justify-center space-x-2 bg-red-600/90 hover:bg-red-600 text-white py-2 rounded-lg text-sm font-medium transition">
-            <span>🚪</span><span>Güvenli Çıkış</span>
+                class="w-full flex items-center justify-center space-x-2 bg-white/10 hover:bg-pink-500 text-white py-2.5 rounded-lg text-sm font-medium transition">
+            <span class="shrink-0"><svg class="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5M21 12H9"/></svg></span><span>Güvenli Çıkış</span>
         </button>
     </div>
 </aside>
@@ -103,60 +130,182 @@
 <!-- SAĞ ANA İÇERİK ALANI -->
 <div class="flex-1 flex flex-col min-w-0">
     <!-- Üst Bar -->
-    <header class="bg-white border-b border-slate-200 px-8 py-4 flex items-center justify-between shadow-xs">
-        <h2 id="pageTitle" class="text-lg font-bold text-slate-800">Tüm Kayıtlar & Arama</h2>
-        <div class="text-xs text-slate-500">Belediye Emanet & Kayıp Eşya Takip Sistemi</div>
+    <header class="bg-white/90 backdrop-blur border-b border-slate-200 px-6 lg:px-8 py-4 flex items-center justify-between gap-4 sticky top-0 z-30">
+        <div class="min-w-0">
+            <h2 id="pageTitle" class="text-xl font-bold text-slate-900 truncate">Tüm Kayıtlar & Arama</h2>
+            <p id="pageSubtitle" class="text-sm text-slate-500 truncate">Sistemdeki tüm kayıp ve bulunan eşya kayıtları</p>
+        </div>
+        <div class="hidden md:flex items-center gap-3 shrink-0">
+            <span id="todayChip" class="text-xs font-medium text-blue-900 bg-sky-100 px-3 py-1.5 rounded-full"></span>
+            <span class="text-xs font-semibold text-pink-700 bg-pink-100 px-3 py-1.5 rounded-full">Belediye Emanet</span>
+        </div>
     </header>
 
     <!-- Bildirim Mesajı (Toast) -->
-    <div id="toastAlert" class="hidden mx-8 mt-4 p-3.5 rounded-lg text-sm font-medium border"></div>
+    <div id="toastAlert" class="hidden mx-6 lg:mx-8 mt-4 p-3.5 rounded-xl text-sm font-medium border"></div>
 
     <!-- Sayfa Bölümleri -->
-    <main class="p-8 space-y-6">
+    <main class="p-6 lg:p-8 space-y-6">
+
+        <!-- 0. BÖLÜM: GENEL BAKIŞ (ADMIN & SUPER_ADMIN) -->
+        <section id="section-dashboard" class="app-section hidden space-y-6">
+            <div class="relative overflow-hidden rounded-2xl bg-gradient-to-br from-blue-950 via-blue-900 to-blue-800 text-white p-7 lg:p-8">
+                <div class="absolute -right-10 -top-12 w-56 h-56 rounded-full bg-pink-400/30 blur-2xl"></div>
+                <div class="absolute right-24 -bottom-16 w-56 h-56 rounded-full bg-sky-300/25 blur-2xl"></div>
+                <div class="relative">
+                    <p class="text-sky-200 text-sm font-medium">Hoş geldiniz</p>
+                    <h3 id="dashGreeting" class="text-2xl lg:text-3xl font-bold mt-1">–</h3>
+                    <p class="text-blue-200 text-sm mt-2 max-w-xl">Kayıp ve bulunan eşya kayıtlarının güncel durumu aşağıda özetlenmiştir.</p>
+                    <div class="flex flex-wrap gap-3 mt-5">
+                        <button onclick="switchSection('ticket-create')" class="bg-pink-500 hover:bg-pink-400 text-white font-semibold px-4 py-2 rounded-lg text-sm transition">+ Yeni İlan Oluştur</button>
+                        <button onclick="switchSection('match-tickets')" class="bg-white/10 hover:bg-white/20 text-white font-semibold px-4 py-2 rounded-lg text-sm transition">Eşya Eşleştir</button>
+                        <button onclick="switchSection('tickets-list')" class="bg-white/10 hover:bg-white/20 text-white font-semibold px-4 py-2 rounded-lg text-sm transition">Tüm Kayıtlar</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">
+                <div class="stat-card bg-white rounded-2xl border border-slate-200 shadow-xs p-5">
+                    <div class="flex items-start justify-between">
+                        <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Kayıp Eşya</div>
+                        <div class="w-10 h-10 rounded-xl bg-pink-100 text-pink-600 flex items-center justify-center"><svg class="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg></div>
+                    </div>
+                    <div id="dashLostCount" class="text-4xl font-bold text-slate-900 mt-3">–</div>
+                    <div class="h-1.5 rounded-full bg-slate-100 mt-4 overflow-hidden"><div id="dashLostBar" class="h-full rounded-full bg-pink-400" style="width:0%"></div></div>
+                    <div id="dashLostCaption" class="text-xs text-slate-500 mt-2">&nbsp;</div>
+                </div>
+                <div class="stat-card bg-white rounded-2xl border border-slate-200 shadow-xs p-5">
+                    <div class="flex items-start justify-between">
+                        <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Bulunan Eşya</div>
+                        <div class="w-10 h-10 rounded-xl bg-sky-100 text-sky-600 flex items-center justify-center"><svg class="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8l-9-5-9 5v8l9 5 9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/></svg></div>
+                    </div>
+                    <div id="dashFoundCount" class="text-4xl font-bold text-slate-900 mt-3">–</div>
+                    <div class="h-1.5 rounded-full bg-slate-100 mt-4 overflow-hidden"><div id="dashFoundBar" class="h-full rounded-full bg-sky-400" style="width:0%"></div></div>
+                    <div id="dashFoundCaption" class="text-xs text-slate-500 mt-2">&nbsp;</div>
+                </div>
+                <div class="stat-card bg-white rounded-2xl border border-slate-200 shadow-xs p-5">
+                    <div class="flex items-start justify-between">
+                        <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Teslim Edilen</div>
+                        <div class="w-10 h-10 rounded-xl bg-blue-100 text-blue-900 flex items-center justify-center"><svg class="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l3 3 5-6"/></svg></div>
+                    </div>
+                    <div id="dashResolvedCount" class="text-4xl font-bold text-slate-900 mt-3">–</div>
+                    <div class="h-1.5 rounded-full bg-slate-100 mt-4 overflow-hidden"><div id="dashResolvedBar" class="h-full rounded-full bg-blue-900" style="width:0%"></div></div>
+                    <div id="dashResolvedCaption" class="text-xs text-slate-500 mt-2">&nbsp;</div>
+                </div>
+                <div class="stat-card bg-white rounded-2xl border border-slate-200 shadow-xs p-5">
+                    <div class="flex items-start justify-between">
+                        <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">İptal Edilen</div>
+                        <div class="w-10 h-10 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center"><svg class="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6"/></svg></div>
+                    </div>
+                    <div id="dashClosedCount" class="text-4xl font-bold text-slate-900 mt-3">–</div>
+                    <div class="h-1.5 rounded-full bg-slate-100 mt-4 overflow-hidden"><div id="dashClosedBar" class="h-full rounded-full bg-slate-400" style="width:0%"></div></div>
+                    <div id="dashClosedCaption" class="text-xs text-slate-500 mt-2">&nbsp;</div>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 xl:grid-cols-3 gap-5">
+                <div class="xl:col-span-2 bg-white rounded-2xl border border-slate-200 shadow-xs">
+                    <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+                        <h4 class="font-bold text-slate-800">Son Eklenen Kayıtlar</h4>
+                        <button onclick="switchSection('tickets-list')" class="text-xs font-semibold text-blue-800 hover:underline">Tümünü gör ›</button>
+                    </div>
+                    <div id="dashRecent" class="divide-y divide-slate-100"></div>
+                </div>
+
+                <div class="space-y-5">
+                    <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-5">
+                        <h4 class="font-bold text-slate-800 mb-4">Durum Dağılımı</h4>
+                        <div id="dashStatusBar" class="flex h-3 rounded-full overflow-hidden bg-slate-100"></div>
+                        <div id="dashStatusLegend" class="mt-4 space-y-2 text-sm"></div>
+                    </div>
+                    <div class="bg-white rounded-2xl border border-slate-200 shadow-xs p-5">
+                        <h4 class="font-bold text-slate-800 mb-1">Son 7 Gün</h4>
+                        <p class="text-xs text-slate-500 mb-4">Günlük açılan kayıt sayısı</p>
+                        <div id="dashWeek" class="flex items-end justify-between gap-2 h-36"></div>
+                    </div>
+                </div>
+            </div>
+        </section>
 
         <!-- 1. BÖLÜM: TÜM KAYITLAR & FİLTRELEME -->
         <section id="section-tickets-list" class="app-section space-y-5">
             <!-- Filtre Kutusu -->
-            <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-xs grid grid-cols-1 md:grid-cols-5 gap-4">
-                <input type="text" id="filterKeyword" placeholder="Kelime ara (cüzdan, telefon...)"
-                       class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
-                <select id="filterType" class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
-                    <option value="">Tüm Türler (Kayıp / Bulunan)</option>
-                    <option value="LOST">Kayıp Eşya (LOST)</option>
-                    <option value="FOUND">Bulunan Eşya (FOUND)</option>
-                </select>
-                <select id="filterStatus" class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
-                    <option value="">Tüm Durumlar</option>
-                    <option value="OPEN">Açık (OPEN)</option>
-                    <option value="MATCHED">Eşleşti (MATCHED)</option>
-                    <option value="RESOLVED">Teslim Edildi (RESOLVED)</option>
-                </select>
-                <select id="filterCategory" class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
-                    <option value="">Tüm Kategoriler</option>
-                </select>
-                <button onclick="loadTickets()"
-                        class="bg-blue-900 hover:bg-blue-800 text-white font-medium py-2 px-4 rounded-lg text-sm transition">
-                    Filtrele / Ara
-                </button>
+            <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs space-y-4">
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                    <div>
+                        <label for="filterKeyword" class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Arama</label>
+                        <input type="text" id="filterKeyword" placeholder="Kelime ara (cüzdan, telefon...)"
+                               class="w-full px-3 py-2.5 border border-slate-300 rounded-lg text-sm">
+                    </div>
+                    <div>
+                        <label for="filterType" class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Tür</label>
+                        <select id="filterType" class="w-full px-3 py-2.5 border border-slate-300 rounded-lg text-sm">
+                            <option value="">Tüm Türler (Kayıp / Bulunan)</option>
+                            <option value="LOST">Kayıp Eşya (LOST)</option>
+                            <option value="FOUND">Bulunan Eşya (FOUND)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="filterStatus" class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Durum</label>
+                        <select id="filterStatus" class="w-full px-3 py-2.5 border border-slate-300 rounded-lg text-sm">
+                            <option value="">Tüm Durumlar</option>
+                            <option value="OPEN">Açık (OPEN)</option>
+                            <option value="MATCHED">Eşleşti (MATCHED)</option>
+                            <option value="RESOLVED">Teslim Edildi (RESOLVED)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="filterCategory" class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Kategori</label>
+                        <select id="filterCategory" class="w-full px-3 py-2.5 border border-slate-300 rounded-lg text-sm">
+                            <option value="">Tüm Kategoriler</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="filterStartDate" class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Başlangıç Tarihi</label>
+                        <input type="date" id="filterStartDate" class="w-full px-3 py-2.5 border border-slate-300 rounded-lg text-sm">
+                    </div>
+                    <div>
+                        <label for="filterEndDate" class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Bitiş Tarihi</label>
+                        <input type="date" id="filterEndDate" class="w-full px-3 py-2.5 border border-slate-300 rounded-lg text-sm">
+                    </div>
+                    <div class="flex items-end">
+                        <button onclick="loadTickets()"
+                                class="w-full bg-blue-900 hover:bg-blue-800 text-white font-semibold py-2.5 px-4 rounded-lg text-sm transition">
+                            Filtrele / Ara
+                        </button>
+                    </div>
+                    <div class="flex items-end">
+                        <button onclick="clearFilters()"
+                                class="w-full bg-pink-50 hover:bg-pink-100 text-pink-700 font-semibold py-2.5 px-4 rounded-lg text-sm transition border border-pink-200">
+                            Filtreleri Temizle
+                        </button>
+                    </div>
+                </div>
             </div>
 
             <!-- Kayıt Tablosu -->
-            <div class="bg-white rounded-xl border border-slate-200 shadow-xs overflow-x-auto">
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+                <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+                    <h4 class="font-bold text-slate-800">Kayıtlar</h4>
+                    <span id="ticketCount" class="text-xs font-semibold text-blue-900 bg-sky-100 px-2.5 py-1 rounded-full">0 kayıt</span>
+                </div>
+                <div class="overflow-x-auto">
                 <table class="w-full text-left border-collapse">
                     <thead>
-                    <tr class="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600 uppercase">
-                        <th class="py-3.5 px-4">ID</th>
+                    <tr class="bg-slate-50 border-b border-slate-200">
+                        <th class="py-3.5 px-5">ID</th>
                         <th class="py-3.5 px-4">Tür</th>
                         <th class="py-3.5 px-4">Başlık & Açıklama</th>
                         <th class="py-3.5 px-4">Kategori</th>
                         <th class="py-3.5 px-4">Konum / Depo</th>
                         <th class="py-3.5 px-4">Tarih</th>
                         <th class="py-3.5 px-4">Durum</th>
-                        <th class="py-3.5 px-4 text-right">İşlem</th>
+                        <th class="py-3.5 px-5 text-right">Detay</th>
                     </tr>
                     </thead>
                     <tbody id="ticketsTableBody" class="divide-y divide-slate-100 text-sm"></tbody>
                 </table>
+                </div>
             </div>
         </section>
 
@@ -244,25 +393,57 @@
         </section>
 
         <!-- 4. BÖLÜM: EŞYA EŞLEŞTİRME (ADMIN & SUPER_ADMIN) -->
-        <section id="section-match-tickets" class="app-section hidden max-w-xl">
-            <div class="bg-white p-6 rounded-xl border border-slate-200 shadow-xs space-y-4">
-                <h3 class="text-base font-bold text-slate-800 border-b pb-3">Kayıp ve Bulunan Eşya Eşleştirme</h3>
-                <p class="text-xs text-slate-500">Yalnızca <b>OPEN</b> durumundaki bir <b>LOST</b> kaydı ile bir <b>FOUND</b> kaydı eşleştirilebilir.</p>
-                <form id="matchTicketsForm" class="space-y-4">
-                    <div>
-                        <label class="block text-xs font-semibold text-slate-600 mb-1">Kayıp Eşya ID (LOST) *</label>
-                        <input type="number" id="lostTicketId" required placeholder="Örn: 1"
-                               class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+        <section id="section-match-tickets" class="app-section hidden space-y-5 max-w-6xl">
+            <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-xs">
+                <h3 class="text-base font-bold text-slate-800">Kayıp ve Bulunan Eşya Eşleştirme</h3>
+                <p class="text-xs text-slate-500 mt-1">Her listeden bir kayıt seçin. Yalnızca <b>OPEN</b> durumundaki bir <b>LOST</b> kaydı ile bir <b>FOUND</b> kaydı eşleştirilebilir.</p>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                <!-- KAYIP (LOST) PANELİ -->
+                <div class="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
+                    <div class="px-5 py-3 bg-pink-50 border-b border-pink-200 text-sm font-bold text-pink-700">Kayıp Eşya Kayıtları (LOST)</div>
+                    <div class="p-4 space-y-3 border-b border-slate-100">
+                        <div class="grid grid-cols-2 gap-3">
+                            <input type="text" id="matchLostKeyword" placeholder="Kelime ara..." class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
+                            <select id="matchLostCategory" class="px-3 py-2 border border-slate-300 rounded-lg text-sm"></select>
+                            <input type="date" id="matchLostStartDate" title="Başlangıç tarihi" class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
+                            <input type="date" id="matchLostEndDate" title="Bitiş tarihi" class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
+                        </div>
+                        <div class="flex gap-2">
+                            <button type="button" onclick="loadMatchList('lost')" class="bg-blue-900 hover:bg-blue-800 text-white font-medium py-1.5 px-4 rounded-lg text-sm transition">Ara</button>
+                            <button type="button" onclick="clearMatchFilters('lost')" class="bg-slate-200 hover:bg-slate-300 text-slate-700 font-medium py-1.5 px-4 rounded-lg text-sm transition">Temizle</button>
+                        </div>
                     </div>
-                    <div>
-                        <label class="block text-xs font-semibold text-slate-600 mb-1">Bulunan Eşya ID (FOUND) *</label>
-                        <input type="number" id="foundTicketId" required placeholder="Örn: 2"
-                               class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+                    <div id="matchLostList" class="max-h-96 overflow-y-auto"></div>
+                </div>
+
+                <!-- BULUNAN (FOUND) PANELİ -->
+                <div class="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
+                    <div class="px-5 py-3 bg-sky-50 border-b border-sky-200 text-sm font-bold text-sky-800">Bulunan Eşya Kayıtları (FOUND)</div>
+                    <div class="p-4 space-y-3 border-b border-slate-100">
+                        <div class="grid grid-cols-2 gap-3">
+                            <input type="text" id="matchFoundKeyword" placeholder="Kelime ara..." class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
+                            <select id="matchFoundCategory" class="px-3 py-2 border border-slate-300 rounded-lg text-sm"></select>
+                            <input type="date" id="matchFoundStartDate" title="Başlangıç tarihi" class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
+                            <input type="date" id="matchFoundEndDate" title="Bitiş tarihi" class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
+                        </div>
+                        <div class="flex gap-2">
+                            <button type="button" onclick="loadMatchList('found')" class="bg-blue-900 hover:bg-blue-800 text-white font-medium py-1.5 px-4 rounded-lg text-sm transition">Ara</button>
+                            <button type="button" onclick="clearMatchFilters('found')" class="bg-slate-200 hover:bg-slate-300 text-slate-700 font-medium py-1.5 px-4 rounded-lg text-sm transition">Temizle</button>
+                        </div>
                     </div>
-                    <button type="submit" class="bg-emerald-700 hover:bg-emerald-600 text-white font-semibold px-5 py-2.5 rounded-lg text-sm transition">
-                        Kayıtları Eşleştir
-                    </button>
-                </form>
+                    <div id="matchFoundList" class="max-h-96 overflow-y-auto"></div>
+                </div>
+            </div>
+
+            <!-- SEÇİM ÖZETİ VE ONAY -->
+            <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-xs flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+                <div id="matchSummary" class="text-sm text-slate-600">Eşleştirmek için her listeden bir kayıt seçin.</div>
+                <button type="button" id="matchSubmitBtn" onclick="submitMatch()" disabled
+                        class="bg-emerald-700 hover:bg-emerald-600 text-white font-semibold px-5 py-2.5 rounded-lg text-sm transition disabled:opacity-50 disabled:cursor-not-allowed shrink-0">
+                    Kayıtları Eşleştir
+                </button>
             </div>
         </section>
 
@@ -305,7 +486,7 @@
         </section>
 
         <!-- 6. BÖLÜM: DEPO YÖNETİMİ (SADECE SUPER_ADMIN) -->
-        <section id="section-warehouses-manage" class="app-section hidden space-y-6 max-w-3xl">
+        <section id="section-warehouses-manage" class="app-section hidden space-y-6 max-w-5xl">
             <div class="bg-white p-6 rounded-xl border border-slate-200 shadow-xs">
                 <h3 class="text-base font-bold text-slate-800 mb-4 border-b pb-3">Yeni Emanet Deposu Ekle</h3>
                 <form id="createWarehouseForm" class="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -321,12 +502,50 @@
                         <th class="py-3 px-4">ID</th>
                         <th class="py-3 px-4">Depo Adı</th>
                         <th class="py-3 px-4">Konum</th>
+                        <th class="py-3 px-4">Yönetici (ADMIN)</th>
                         <th class="py-3 px-4 text-right">İşlem</th>
                     </tr>
                     </thead>
                     <tbody id="warehousesTableBody" class="divide-y divide-slate-100 text-sm"></tbody>
                 </table>
             </div>
+        </section>
+
+        <!-- PROFİLİM (tüm roller) -->
+        <section id="section-profile" class="app-section hidden space-y-6 max-w-xl">
+            <div class="bg-white p-6 rounded-xl border border-slate-200 shadow-xs space-y-4">
+                <h3 class="text-base font-bold text-slate-800 border-b pb-3">Profil Bilgilerim</h3>
+                <dl class="text-sm space-y-2">
+                    <div class="flex justify-between"><dt class="text-slate-500">Kullanıcı Adı</dt><dd id="profileUsername" class="font-mono text-slate-800"></dd></div>
+                    <div class="flex justify-between"><dt class="text-slate-500">Rol</dt><dd id="profileRole" class="font-semibold text-slate-800"></dd></div>
+                    <div id="profileWarehouseRow" class="hidden flex justify-between"><dt class="text-slate-500">Depo</dt><dd id="profileWarehouse" class="font-semibold text-slate-800"></dd></div>
+                </dl>
+                <p class="text-xs text-slate-500">Kullanıcı adı, rol ve depo bilgisi yalnızca SUPER_ADMIN tarafından değiştirilebilir.</p>
+            </div>
+
+            <form id="profileForm" class="bg-white p-6 rounded-xl border border-slate-200 shadow-xs space-y-4">
+                <h3 class="text-base font-bold text-slate-800 border-b pb-3">Bilgilerimi Düzenle</h3>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Ad Soyad *</label>
+                    <input type="text" id="profileFullName" required maxlength="100" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+                </div>
+                <div class="border-t pt-4 space-y-4">
+                    <p class="text-xs text-slate-500">Şifrenizi değiştirmek istemiyorsanız aşağıdaki alanları boş bırakın.</p>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Mevcut Şifre</label>
+                        <input type="password" id="profileCurrentPassword" autocomplete="current-password" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Yeni Şifre</label>
+                        <input type="password" id="profileNewPassword" minlength="4" autocomplete="new-password" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Yeni Şifre (Tekrar)</label>
+                        <input type="password" id="profileNewPassword2" minlength="4" autocomplete="new-password" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+                    </div>
+                </div>
+                <button type="submit" class="bg-blue-900 hover:bg-blue-800 text-white font-semibold px-5 py-2.5 rounded-lg text-sm transition">Kaydet</button>
+            </form>
         </section>
 
         <!-- 7. BÖLÜM: KATEGORİ YÖNETİMİ (SADECE SUPER_ADMIN) -->
@@ -353,6 +572,124 @@
         </section>
 
     </main>
+</div>
+
+<!-- DEPO DÜZENLEME PENCERESİ (SUPER_ADMIN) -->
+<div id="warehouseModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4" onclick="if (event.target === this) closeWarehouseModal()">
+    <div class="bg-white w-full max-w-md rounded-xl shadow-xl border border-slate-200 overflow-hidden">
+        <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+            <h3 id="warehouseModalTitle" class="text-base font-bold text-slate-800">Depoyu Düzenle</h3>
+            <button type="button" onclick="closeWarehouseModal()" class="text-slate-400 hover:text-slate-700 text-xl leading-none" aria-label="Kapat">&times;</button>
+        </div>
+        <form id="warehouseEditForm" class="p-6 space-y-4">
+            <div id="warehouseModalError" class="hidden bg-red-50 border-l-4 border-red-600 text-red-700 p-3 text-sm rounded"></div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Depo Adı *</label>
+                <input type="text" id="warehouseEditName" required maxlength="100" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Konum *</label>
+                <input type="text" id="warehouseEditLocation" required maxlength="255" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Depo Yöneticisi (ADMIN)</label>
+                <select id="warehouseEditAdmin" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"></select>
+            </div>
+            <div class="flex justify-end gap-2 pt-2">
+                <button type="button" onclick="closeWarehouseModal()" class="bg-slate-200 hover:bg-slate-300 text-slate-700 font-medium py-2 px-4 rounded-lg text-sm transition">Vazgeç</button>
+                <button type="submit" class="bg-emerald-700 hover:bg-emerald-600 text-white font-semibold py-2 px-4 rounded-lg text-sm transition">Kaydet</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- KAYIT DETAY PENCERESİ -->
+<div id="ticketModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4" onclick="if (event.target === this) closeTicketModal()">
+    <div class="bg-white w-full max-w-lg rounded-xl shadow-xl border border-slate-200 overflow-hidden max-h-[90vh] flex flex-col">
+        <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+            <h3 id="ticketModalTitle" class="text-base font-bold text-slate-800 break-words"></h3>
+            <button type="button" onclick="closeTicketModal()" class="text-slate-400 hover:text-slate-700 text-xl leading-none" aria-label="Kapat">&times;</button>
+        </div>
+        <div class="p-6 space-y-4 overflow-y-auto">
+            <div id="ticketModalError" class="hidden bg-red-50 border-l-4 border-red-600 text-red-700 p-3 text-sm rounded"></div>
+            <dl class="text-sm space-y-2">
+                <div class="flex justify-between gap-4"><dt class="text-slate-500">Kayıt No</dt><dd id="ticketViewId" class="font-mono text-slate-800"></dd></div>
+                <div class="flex justify-between gap-4"><dt class="text-slate-500">Tür</dt><dd id="ticketViewType" class="font-semibold text-slate-800"></dd></div>
+                <div class="flex justify-between gap-4"><dt class="text-slate-500">Durum</dt><dd id="ticketViewStatus" class="font-semibold text-slate-800"></dd></div>
+                <div class="flex justify-between gap-4"><dt class="text-slate-500">Kategori</dt><dd id="ticketViewCategory" class="text-slate-800"></dd></div>
+                <div class="flex justify-between gap-4"><dt class="text-slate-500">Konum</dt><dd id="ticketViewLocation" class="text-slate-800 text-right"></dd></div>
+                <div class="flex justify-between gap-4"><dt class="text-slate-500">Olay Tarihi</dt><dd id="ticketViewDate" class="text-slate-800"></dd></div>
+                <div class="flex justify-between gap-4"><dt class="text-slate-500">Depo</dt><dd id="ticketViewWarehouse" class="text-slate-800"></dd></div>
+                <div class="flex justify-between gap-4"><dt class="text-slate-500">Kaydı Açan</dt><dd id="ticketViewCreatedBy" class="text-slate-800"></dd></div>
+                <div class="flex justify-between gap-4"><dt class="text-slate-500">İletişim Bilgisi</dt><dd id="ticketViewContact" class="text-slate-800 text-right"></dd></div>
+                <div class="flex justify-between gap-4"><dt class="text-slate-500">Eşleşen Kayıt</dt><dd id="ticketViewMatched" class="font-mono text-slate-800"></dd></div>
+                <div class="flex justify-between gap-4"><dt class="text-slate-500">Oluşturulma</dt><dd id="ticketViewCreatedAt" class="text-slate-700"></dd></div>
+            </dl>
+            <div>
+                <div class="text-xs font-semibold text-slate-500 mb-1">Açıklama</div>
+                <p id="ticketViewDescription" class="text-sm text-slate-800 bg-slate-50 border border-slate-200 rounded-lg p-3 whitespace-pre-wrap break-words"></p>
+            </div>
+            <div class="flex justify-end gap-2 pt-2">
+                <button type="button" onclick="closeTicketModal()" class="bg-slate-200 hover:bg-slate-300 text-slate-700 font-medium py-2 px-4 rounded-lg text-sm transition">Kapat</button>
+                <button type="button" onclick="modalDeleteTicket()" class="bg-red-600 hover:bg-red-700 text-white font-semibold py-2 px-4 rounded-lg text-sm transition">Sil</button>
+                <button type="button" id="ticketResolveBtn" onclick="modalResolveTicket()" class="hidden bg-emerald-700 hover:bg-emerald-600 text-white font-semibold py-2 px-4 rounded-lg text-sm transition">Teslim Et</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- KULLANICI DETAY / DÜZENLEME PENCERESİ (SUPER_ADMIN) -->
+<div id="userModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4" onclick="if (event.target === this) closeUserModal()">
+    <div class="bg-white w-full max-w-md rounded-xl shadow-xl border border-slate-200 overflow-hidden">
+        <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+            <h3 id="userModalTitle" class="text-base font-bold text-slate-800"></h3>
+            <button type="button" onclick="closeUserModal()" class="text-slate-400 hover:text-slate-700 text-xl leading-none" aria-label="Kapat">&times;</button>
+        </div>
+
+        <div class="p-6 space-y-4">
+            <div id="userModalError" class="hidden bg-red-50 border-l-4 border-red-600 text-red-700 p-3 text-sm rounded"></div>
+
+            <!-- Görüntüleme -->
+            <div id="userViewPanel" class="space-y-4">
+                <dl class="text-sm space-y-2">
+                    <div class="flex justify-between"><dt class="text-slate-500">Kullanıcı Adı</dt><dd id="userViewUsername" class="font-semibold text-slate-800"></dd></div>
+                    <div class="flex justify-between"><dt class="text-slate-500">Ad Soyad</dt><dd id="userViewFullName" class="font-semibold text-slate-800"></dd></div>
+                    <div class="flex justify-between"><dt class="text-slate-500">Rol</dt><dd id="userViewRole" class="font-semibold text-slate-800"></dd></div>
+                    <div class="flex justify-between"><dt class="text-slate-500">Depo</dt><dd id="userViewWarehouse" class="font-semibold text-slate-800"></dd></div>
+                    <div class="flex justify-between"><dt class="text-slate-500">Oluşturulma</dt><dd id="userViewCreatedAt" class="text-slate-700"></dd></div>
+                </dl>
+                <p id="userSelfNote" class="hidden text-xs text-slate-500">Bu sizin hesabınız. Kendi bilgilerinizi bu pencereden düzenleyemezsiniz.</p>
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" onclick="closeUserModal()" class="bg-slate-200 hover:bg-slate-300 text-slate-700 font-medium py-2 px-4 rounded-lg text-sm transition">Kapat</button>
+                    <button type="button" id="userEditBtn" onclick="startUserEdit()" class="bg-blue-900 hover:bg-blue-800 text-white font-semibold py-2 px-4 rounded-lg text-sm transition">Düzenle</button>
+                </div>
+            </div>
+
+            <!-- Düzenleme -->
+            <form id="userEditForm" class="hidden space-y-4">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Kullanıcı Adı *</label>
+                    <input type="text" id="userEditUsername" required maxlength="50" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Ad Soyad *</label>
+                    <input type="text" id="userEditFullName" required maxlength="50" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Yeni Şifre (değiştirmek istemiyorsanız boş bırakın)</label>
+                    <input type="password" id="userEditPassword" minlength="4" autocomplete="new-password" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+                </div>
+                <div id="userEditWarehouseWrapper" class="hidden">
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Bağlı Depo (ADMIN) *</label>
+                    <select id="userEditWarehouse" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"></select>
+                </div>
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" onclick="cancelUserEdit()" class="bg-slate-200 hover:bg-slate-300 text-slate-700 font-medium py-2 px-4 rounded-lg text-sm transition">Vazgeç</button>
+                    <button type="submit" class="bg-emerald-700 hover:bg-emerald-600 text-white font-semibold py-2 px-4 rounded-lg text-sm transition">Kaydet</button>
+                </div>
+            </form>
+        </div>
+    </div>
 </div>
 
 <script src="app.js"></script>

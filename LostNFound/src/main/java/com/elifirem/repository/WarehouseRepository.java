@@ -10,4 +10,5 @@ public interface WarehouseRepository extends JpaRepository<Warehouse, Long> {
     List<Warehouse> findAllByIsDeletedFalse();
     Optional<Warehouse> findByIdAndIsDeletedFalse(Long id);
     boolean existsByNameIgnoreCaseAndIsDeletedFalse(String name);
+    boolean existsByNameIgnoreCaseAndIsDeletedFalseAndIdNot(String name, Long id);
 }

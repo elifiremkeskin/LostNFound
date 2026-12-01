@@ -2,6 +2,8 @@ package com.elifirem.controller.impl;
 
 import com.elifirem.controller.IUserController;
 import com.elifirem.dto.request.CreateUserRequest;
+import com.elifirem.dto.request.UpdateProfileRequest;
+import com.elifirem.dto.request.UpdateUserRequest;
 import com.elifirem.dto.response.UserResponse;
 import com.elifirem.entity.User;
 import com.elifirem.entity.enums.ERole;
@@ -41,6 +43,25 @@ public class UserController implements IUserController {
             throw new BusinessException("Kullanıcı listesini görüntüleme yetkiniz yok.");
         }
         return ResponseEntity.ok(userService.getAllUsers());
+    }
+
+    @PutMapping("/me")
+    @Override
+    public ResponseEntity<UserResponse> updateOwnProfile(
+            @Valid @RequestBody UpdateProfileRequest request,
+            @AuthenticationPrincipal User currentUser
+    ) {
+        return ResponseEntity.ok(userService.updateOwnProfile(request, currentUser));
+    }
+
+    @PutMapping("/{id}")
+    @Override
+    public ResponseEntity<UserResponse> updateUser(
+            @PathVariable Long id,
+            @Valid @RequestBody UpdateUserRequest request,
+            @AuthenticationPrincipal User currentUser
+    ) {
+        return ResponseEntity.ok(userService.updateUser(id, request, currentUser));
     }
 
     @DeleteMapping("/{id}")

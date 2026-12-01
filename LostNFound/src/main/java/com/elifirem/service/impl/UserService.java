@@ -2,6 +2,8 @@ package com.elifirem.service.impl;
 
 import com.elifirem.service.IUserService;
 import com.elifirem.dto.request.CreateUserRequest;
+import com.elifirem.dto.request.UpdateProfileRequest;
+import com.elifirem.dto.request.UpdateUserRequest;
 import com.elifirem.dto.response.UserResponse;
 import com.elifirem.entity.User;
 import com.elifirem.entity.Warehouse;
@@ -61,6 +63,64 @@ public class UserService implements IUserService {
                 .build();
 
         return UserResponse.fromEntity(userRepository.save(newUser));
+    }
+
+    @Override
+    @Transactional
+    public UserResponse updateOwnProfile(UpdateProfileRequest request, User currentUser) {
+        User user = userRepository.findByIdAndIsDeletedFalse(currentUser.getId())
+                .orElseThrow(() -> new BusinessException("Kullanıcı bulunamadı."));
+
+        if (request.newPassword() != null && !request.newPassword().isBlank()) {
+            if (request.currentPassword() == null
+                    || !passwordEncoder.matches(request.currentPassword(), user.getPassword())) {
+                throw new BusinessException("Mevcut şifre hatalı.");
+            }
+            user.setPassword(passwordEncoder.encode(request.newPassword()));
+        }
+
+        user.setFullName(request.fullName().trim());
+        return UserResponse.fromEntity(userRepository.save(user));
+    }
+
+    @Override
+    @Transactional
+    public UserResponse updateUser(Long id, UpdateUserRequest request, User currentUser) {
+        if (currentUser.getRole() != ERole.SUPER_ADMIN) {
+            throw new BusinessException("Kullanıcı bilgilerini yalnızca SUPER_ADMIN güncelleyebilir.");
+        }
+
+        User target = userRepository.findByIdAndIsDeletedFalse(id)
+                .orElseThrow(() -> new BusinessException("Kullanıcı bulunamadı: " + id));
+
+        if (!target.getUsername().equals(request.username())
+                && userRepository.existsByUsernameAndIsDeletedFalse(request.username())) {
+            throw new BusinessException("Bu kullanıcı adı zaten kullanılıyor: " + request.username());
+        }
+
+        // Depo ataması yalnızca ADMIN rolündeki kullanıcılar için geçerlidir
+        if (target.getRole() == ERole.ADMIN) {
+            if (request.warehouseId() == null) {
+                throw new BusinessException("ADMIN rolündeki kullanıcı için depo seçimi zorunludur.");
+            }
+            Warehouse warehouse = warehouseRepository.findByIdAndIsDeletedFalse(request.warehouseId())
+                    .orElseThrow(() -> new BusinessException("Seçilen depo bulunamadı: " + request.warehouseId()));
+
+            if (userRepository.existsByWarehouseIdAndRoleAndIsDeletedFalseAndIdNot(
+                    warehouse.getId(), ERole.ADMIN, target.getId())) {
+                throw new BusinessException("Seçilen depoya zaten başka bir yönetici (ADMIN) atanmış: " + warehouse.getName());
+            }
+            target.setWarehouse(warehouse);
+        }
+
+        target.setUsername(request.username());
+        target.setFullName(request.fullName());
+
+        if (request.password() != null && !request.password().isBlank()) {
+            target.setPassword(passwordEncoder.encode(request.password()));
+        }
+
+        return UserResponse.fromEntity(userRepository.save(target));
     }
 
     @Override

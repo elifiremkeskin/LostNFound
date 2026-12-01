@@ -2,6 +2,7 @@ package com.elifirem.controller.impl;
 
 import com.elifirem.controller.IWarehouseController;
 import com.elifirem.dto.request.CreateWarehouseRequest;
+import com.elifirem.dto.request.UpdateWarehouseRequest;
 import com.elifirem.dto.response.WarehouseResponse;
 import com.elifirem.entity.User;
 import com.elifirem.entity.enums.ERole;
@@ -50,6 +51,19 @@ public class WarehouseController implements IWarehouseController {
             @AuthenticationPrincipal User currentUser
     ) {
         return ResponseEntity.ok(warehouseService.getWarehouseById(id, currentUser));
+    }
+
+    @PutMapping("/{id}")
+    @Override
+    public ResponseEntity<WarehouseResponse> updateWarehouse(
+            @PathVariable Long id,
+            @Valid @RequestBody UpdateWarehouseRequest request,
+            @AuthenticationPrincipal User currentUser
+    ) {
+        if (currentUser.getRole() != ERole.SUPER_ADMIN) {
+            throw new BusinessException("Depo bilgilerini güncelleme yetkisi yalnızca SUPER_ADMIN rolüne aittir.");
+        }
+        return ResponseEntity.ok(warehouseService.updateWarehouse(id, request));
     }
 
     @DeleteMapping("/{id}")
