@@ -227,6 +227,7 @@ async function loadProfile() {
 
     const whRow = document.getElementById("profileWarehouseRow");
     whRow.classList.add("hidden");
+    document.getElementById("profileWarehouseAddressRow").classList.add("hidden");
     if (currentUser.role === "ADMIN" && currentUser.warehouseId) {
         try {
             const list = await apiFetch("/warehouses");
@@ -234,6 +235,8 @@ async function loadProfile() {
             if (w) {
                 document.getElementById("profileWarehouse").textContent = `${w.name} (${w.location})`;
                 whRow.classList.remove("hidden");
+                document.getElementById("profileWarehouseAddress").textContent = w.address || "";
+                document.getElementById("profileWarehouseAddressRow").classList.toggle("hidden", !w.address);
             }
         } catch (err) {
             console.error(err);
@@ -302,6 +305,13 @@ async function loadInitialDropdowns() {
         const ticketWh = document.getElementById("ticketWarehouse");
         const userWh = document.getElementById("newUserWarehouse");
 
+        // Kayıt filtresindeki depo listesi (yalnızca erişilebilir depolar gelir)
+        const filterWh = document.getElementById("filterWarehouse");
+        const selectedFilterWh = filterWh.value;
+        filterWh.innerHTML = `<option value="">Tüm Depolar</option>` +
+            warehouses.map(w => `<option value="${w.id}">${escapeHtml(w.name)}</option>`).join("");
+        filterWh.value = selectedFilterWh;
+
         ticketWh.innerHTML = `<option value="">Depo Seçilmedi</option>`;
         userWh.innerHTML = `<option value="">Bağlı Depo Seçin</option>`;
 
@@ -350,15 +360,28 @@ function statusBadge(status) {
 // Bir kayıt işleminden sonra görünür ekranı yeniler
 function refreshAfterTicketChange() {
     const dash = document.getElementById("section-dashboard");
+    const mine = document.getElementById("section-my-tickets");
     if (dash && !dash.classList.contains("hidden")) loadDashboard();
+    else if (mine && !mine.classList.contains("hidden")) loadMyTickets();
     else loadTickets();
 }
 
-async function loadTickets() {
+const TICKETS_PAGE_SIZE = 10;
+let ticketListLimit = TICKETS_PAGE_SIZE;
+
+// "Daha Fazla Yükle": limiti 10 artırıp aynı filtrelerle yeniden getirir
+function loadMoreTickets() {
+    return loadTickets(ticketListLimit + TICKETS_PAGE_SIZE);
+}
+
+async function loadTickets(limit = TICKETS_PAGE_SIZE) {
+    // Filtre/arama/yenileme çağrıları ilk 10 kayda döner; yalnızca loadMoreTickets limiti büyütür
+    ticketListLimit = (typeof limit === "number" && limit >= TICKETS_PAGE_SIZE) ? limit : TICKETS_PAGE_SIZE;
     const keyword = document.getElementById("filterKeyword").value;
     const type = document.getElementById("filterType").value;
     const status = document.getElementById("filterStatus").value;
     const categoryId = document.getElementById("filterCategory").value;
+    const warehouseId = document.getElementById("filterWarehouse").value;
     const startDate = document.getElementById("filterStartDate").value;
     const endDate = document.getElementById("filterEndDate").value;
 
@@ -372,15 +395,21 @@ async function loadTickets() {
     if (type) params.append("type", type);
     if (status) params.append("status", status);
     if (categoryId) params.append("categoryId", categoryId);
+    if (warehouseId) params.append("warehouseId", warehouseId);
     if (startDate) params.append("startDate", startDate);
     if (endDate) params.append("endDate", endDate);
+    // Bir fazla isteyerek "daha fazla kayıt var mı" bilgisi ayrıca sorgu gerektirmeden anlaşılır
+    params.append("limit", ticketListLimit + 1);
 
     try {
-        const tickets = await apiFetch(`/tickets?${params.toString()}`);
+        const fetched = await apiFetch(`/tickets?${params.toString()}`);
+        const hasMore = fetched.length > ticketListLimit;
+        const tickets = hasMore ? fetched.slice(0, ticketListLimit) : fetched;
         ticketsCache = {};
         tickets.forEach(t => { ticketsCache[t.id] = t; });
         const tbody = document.getElementById("ticketsTableBody");
-        document.getElementById("ticketCount").textContent = `${tickets.length} kayıt`;
+        document.getElementById("ticketCount").textContent = `${tickets.length}${hasMore ? "+" : ""} kayıt`;
+        document.getElementById("loadMoreWrap").classList.toggle("hidden", !hasMore);
         tbody.innerHTML = tickets.map(t => `
             <tr class="hover:bg-sky-50/60 cursor-pointer" onclick="openTicketModal(${t.id})">
                 <td class="py-4 px-5 font-mono text-xs text-slate-400">#${t.id}</td>
@@ -421,6 +450,8 @@ function openTicketModal(id) {
     const fmtDateTime = v => v ? v.replace("T", " ").substring(0, 16) : "-";
 
     document.getElementById("ticketModalError").classList.add("hidden");
+    document.getElementById("ticketViewPanel").classList.remove("hidden");
+    document.getElementById("ticketEditForm").classList.add("hidden");
     setText("ticketModalTitle", t.title);
     setText("ticketViewId", "#" + t.id);
     setText("ticketViewType", t.type === "LOST" ? "Kayıp (LOST)" : "Bulunan (FOUND)");
@@ -430,6 +461,9 @@ function openTicketModal(id) {
     setText("ticketViewLocation", t.location);
     setText("ticketViewDate", t.eventDate);
     setText("ticketViewWarehouse", t.warehouseName);
+    // Depo adresi yalnızca depo atanmışsa ve adres girilmişse gösterilir
+    setText("ticketViewWarehouseAddress", t.warehouseAddress);
+    document.getElementById("ticketViewWarehouseAddressRow").classList.toggle("hidden", !t.warehouseAddress);
     setText("ticketViewCreatedBy", t.createdByFullName);
     setText("ticketViewContact", t.externalContactInfo);
     setText("ticketViewMatched", t.matchedTicketId ? "#" + t.matchedTicketId : null);
@@ -448,6 +482,9 @@ function openTicketModal(id) {
 
     // Teslim Et yalnızca MATCHED durumunda gösterilir; kimin yapabileceğine backend karar verir
     document.getElementById("ticketResolveBtn").classList.toggle("hidden", t.status !== "MATCHED");
+
+    // Düzenle yalnızca kendi ilanı ve OPEN durumunda gösterilir (asıl kontrol backend'de yapılır)
+    document.getElementById("ticketEditBtn").classList.toggle("hidden", !canEditTicket(t));
 
     // Silme yetkisi olmayan kullanıcı için buton devre dışı bırakılır (asıl kontrol backend'de yapılır)
     const deleteBtn = document.getElementById("ticketDeleteBtn");
@@ -475,6 +512,79 @@ function canDeleteTicket(t) {
     if (t.createdById === currentUser.userId) return true;
     return currentUser.role === "ADMIN" && t.warehouseId != null && t.warehouseId === currentUser.warehouseId;
 }
+
+// --- İlan düzenleme (mevcut detay penceresinin düzenleme modu) ---
+function canEditTicket(t) {
+    return t.createdById === currentUser.userId && t.status === "OPEN";
+}
+
+function startTicketEdit() {
+    const t = ticketsCache[modalTicketId];
+    if (!t || !canEditTicket(t)) return;
+
+    // Kategori listesi, ilan oluşturma formundaki mevcut listeden kopyalanır
+    const catSelect = document.getElementById("ticketEditCategory");
+    catSelect.innerHTML = document.getElementById("ticketCategory").innerHTML;
+    catSelect.value = String(t.categoryId);
+
+    document.getElementById("ticketEditTitle").value = t.title;
+    document.getElementById("ticketEditDescription").value = t.description;
+    document.getElementById("ticketEditDate").value = t.eventDate;
+    document.getElementById("ticketEditLocation").value = t.location;
+    document.getElementById("ticketEditContact").value = t.externalContactInfo || "";
+    document.getElementById("ticketEditContactWrap").classList.toggle("hidden", currentUser.role === "USER");
+    document.getElementById("ticketEditImage").value = "";
+
+    document.getElementById("ticketModalError").classList.add("hidden");
+    document.getElementById("ticketViewPanel").classList.add("hidden");
+    document.getElementById("ticketEditForm").classList.remove("hidden");
+}
+
+function cancelTicketEdit() {
+    openTicketModal(modalTicketId);
+}
+
+document.getElementById("ticketEditForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!modalTicketId) return;
+
+    const imageFile = document.getElementById("ticketEditImage").files[0] || null;
+    if (imageFile && (!ALLOWED_IMAGE_TYPES.includes(imageFile.type) || imageFile.size > MAX_IMAGE_BYTES)) {
+        showTicketModalError("Görsel JPEG, PNG, GIF veya WEBP olmalı ve en fazla 5 MB olabilir.");
+        return;
+    }
+
+    const contact = document.getElementById("ticketEditContact").value.trim();
+    const body = {
+        title: document.getElementById("ticketEditTitle").value.trim(),
+        description: document.getElementById("ticketEditDescription").value.trim(),
+        eventDate: document.getElementById("ticketEditDate").value,
+        location: document.getElementById("ticketEditLocation").value.trim(),
+        categoryId: Number(document.getElementById("ticketEditCategory").value),
+        externalContactInfo: contact || null
+    };
+
+    try {
+        await apiFetch(`/tickets/${modalTicketId}`, { method: "PUT", body: JSON.stringify(body) });
+
+        // Yeni görsel seçildiyse, mevcut yükleme uç noktası kullanılır
+        let imageError = null;
+        if (imageFile) {
+            try {
+                await uploadTicketImage(modalTicketId, imageFile);
+            } catch (err) {
+                imageError = err.message;
+            }
+        }
+
+        closeTicketModal();
+        if (imageError) showToast(`İlan güncellendi ancak görsel yüklenemedi: ${imageError}`, true);
+        else showToast("İlan güncellendi.");
+        refreshAfterTicketChange();
+    } catch (err) {
+        showTicketModalError(err.message);
+    }
+});
 
 async function modalDeleteTicket() {
     if (!modalTicketId || !canDeleteTicket(ticketsCache[modalTicketId] || {}) || !confirm("Bu ilanı silmek istediğinize emin misiniz?")) return;
@@ -587,7 +697,7 @@ async function loadDashboard() {
 }
 
 function clearFilters() {
-    ["filterKeyword", "filterType", "filterStatus", "filterCategory", "filterStartDate", "filterEndDate"]
+    ["filterKeyword", "filterType", "filterStatus", "filterCategory", "filterWarehouse", "filterStartDate", "filterEndDate"]
         .forEach(id => document.getElementById(id).value = "");
     loadTickets();
 }
@@ -691,14 +801,17 @@ async function uploadTicketImage(ticketId, file) {
 async function loadMyTickets() {
     try {
         const tickets = await apiFetch("/tickets/my");
+        ticketsCache = {};
+        tickets.forEach(t => { ticketsCache[t.id] = t; });
         document.getElementById("myTicketsTableBody").innerHTML = tickets.map(t => `
-            <tr class="hover:bg-slate-50">
+            <tr class="hover:bg-sky-50/60 cursor-pointer" onclick="openTicketModal(${t.id})">
                 <td class="py-3 px-4 font-mono text-xs">#${t.id}</td>
                 <td class="py-3 px-4">${typeBadge(t.type)}</td>
                 <td class="py-3 px-4">${escapeHtml(t.title)}</td>
                 <td class="py-3 px-4">${t.categoryName || "-"}</td>
                 <td class="py-3 px-4">${statusBadge(t.status)}</td>
-                <td class="py-3 px-4 text-right">
+                <td class="py-3 px-4 text-right space-x-3" onclick="event.stopPropagation()">
+                    <button onclick="openTicketModal(${t.id})" class="text-xs text-blue-800 hover:underline">Detay</button>
                     <button onclick="deleteTicket(${t.id})" class="text-xs text-red-600 hover:underline">Sil</button>
                 </td>
             </tr>
@@ -1013,6 +1126,7 @@ async function loadWarehousesTable() {
                 <td class="py-3 px-4 font-mono text-xs">#${w.id}</td>
                 <td class="py-3 px-4 font-semibold">${escapeHtml(w.name)}</td>
                 <td class="py-3 px-4 text-slate-600">${escapeHtml(w.location)}</td>
+                <td class="py-3 px-4 text-slate-600 max-w-xs truncate" title="${escapeHtml(w.address || "")}">${w.address ? escapeHtml(w.address) : `<span class="text-slate-400">-</span>`}</td>
                 <td class="py-3 px-4 text-slate-600">${w.adminFullName ? escapeHtml(w.adminFullName) : `<span class="text-slate-400">Atanmamış</span>`}</td>
                 <td class="py-3 px-4 text-right space-x-3" onclick="event.stopPropagation()">
                     <button onclick="openWarehouseModal(${w.id})" class="text-xs text-blue-800 hover:underline">Düzenle</button>
@@ -1039,6 +1153,7 @@ async function openWarehouseModal(id) {
     document.getElementById("warehouseModalError").classList.add("hidden");
     document.getElementById("warehouseEditName").value = w.name;
     document.getElementById("warehouseEditLocation").value = w.location;
+    document.getElementById("warehouseEditAddress").value = w.address || "";
 
     const sel = document.getElementById("warehouseEditAdmin");
     sel.innerHTML = `<option value="">${w.adminId ? "(Mevcut yönetici korunsun)" : "(Atanmamış)"}</option>`;
@@ -1067,6 +1182,7 @@ document.getElementById("warehouseEditForm").addEventListener("submit", async (e
     const body = {
         name: document.getElementById("warehouseEditName").value.trim(),
         location: document.getElementById("warehouseEditLocation").value.trim(),
+        address: document.getElementById("warehouseEditAddress").value.trim() || null,
         adminId: adminValue ? Number(adminValue) : null
     };
     try {
@@ -1087,7 +1203,8 @@ document.getElementById("createWarehouseForm").addEventListener("submit", async 
             method: "POST",
             body: JSON.stringify({
                 name: document.getElementById("warehouseName").value,
-                location: document.getElementById("warehouseLocation").value
+                location: document.getElementById("warehouseLocation").value,
+                address: document.getElementById("warehouseAddress").value.trim() || null
             })
         });
         e.target.reset();

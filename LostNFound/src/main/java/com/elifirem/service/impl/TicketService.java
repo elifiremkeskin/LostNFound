@@ -3,6 +3,7 @@ package com.elifirem.service.impl;
 import com.elifirem.service.INotificationService;
 import com.elifirem.service.ITicketService;
 import com.elifirem.dto.request.CreateTicketRequest;
+import com.elifirem.dto.request.UpdateTicketRequest;
 import com.elifirem.dto.request.UpdateTicketStatusRequest;
 import com.elifirem.dto.response.TicketImageData;
 import com.elifirem.dto.response.TicketResponse;
@@ -21,6 +22,9 @@ import com.elifirem.repository.specification.TicketSpecification;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.FileSystemResource;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -37,6 +41,8 @@ import java.util.UUID;
 @Service
 @RequiredArgsConstructor
 public class TicketService implements ITicketService {
+
+    private static final int MAX_LIST_LIMIT = 500;
 
     private final TicketRepository ticketRepository;
     private final CategoryRepository categoryRepository;
@@ -80,6 +86,40 @@ public class TicketService implements ITicketService {
     }
 
     @Override
+    @Transactional
+    public TicketResponse updateTicket(Long id, UpdateTicketRequest request, User currentUser) {
+        Ticket ticket = ticketRepository.findByIdAndIsDeletedFalse(id)
+                .orElseThrow(() -> new BusinessException("Ticket bulunamadı: " + id));
+
+        // Yalnızca ilanı açan kişi düzenleyebilir
+        if (!ticket.getCreatedBy().getId().equals(currentUser.getId())) {
+            throw new BusinessException("Yalnızca kendi ilanlarınızı düzenleyebilirsiniz.");
+        }
+
+        // Eşleşmiş veya tamamlanmış bir ilan değiştirilirse karşı taraftaki bilgi ve bildirimler tutarsız kalır
+        if (ticket.getStatus() != ETicketStatus.OPEN) {
+            throw new BusinessException("Yalnızca açık (OPEN) durumdaki ilanlar düzenlenebilir.");
+        }
+
+        Category category = categoryRepository.findByIdAndIsDeletedFalse(request.categoryId())
+                .orElseThrow(() -> new BusinessException("Kategori bulunamadı."));
+
+        if (request.externalContactInfo() != null && !request.externalContactInfo().isBlank()
+                && currentUser.getRole() == ERole.USER) {
+            throw new BusinessException("Standart kullanıcılar dış talep iletişim bilgisi giremez.");
+        }
+
+        ticket.setTitle(request.title());
+        ticket.setDescription(request.description());
+        ticket.setEventDate(request.eventDate());
+        ticket.setLocation(request.location());
+        ticket.setCategory(category);
+        ticket.setExternalContactInfo(request.externalContactInfo());
+
+        return TicketResponse.fromEntity(ticketRepository.save(ticket));
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public TicketResponse getTicketById(Long id) {
         Ticket ticket = ticketRepository.findByIdAndIsDeletedFalse(id)
@@ -97,11 +137,24 @@ public class TicketService implements ITicketService {
             LocalDate startDate,
             LocalDate endDate,
             String location,
-            String keyword
+            String keyword,
+            Integer limit
     ) {
         Specification<Ticket> spec = TicketSpecification.filterTickets(
                 categoryId, warehouseId, type, status, startDate, endDate, location, keyword
         );
+
+        // limit verilmezse eski davranış korunur (tüm kayıtlar). Verilirse en yeni kayıtlardan limit kadarı döner.
+        if (limit != null) {
+            if (limit < 1) {
+                throw new BusinessException("limit en az 1 olmalıdır.");
+            }
+            Pageable newestFirst = PageRequest.of(0, Math.min(limit, MAX_LIST_LIMIT),
+                    Sort.by(Sort.Direction.DESC, "createdAt").and(Sort.by(Sort.Direction.DESC, "id")));
+            return ticketRepository.findAll(spec, newestFirst).getContent().stream()
+                    .map(TicketResponse::fromEntity)
+                    .toList();
+        }
 
         return ticketRepository.findAll(spec).stream()
                 .map(TicketResponse::fromEntity)
@@ -150,7 +203,7 @@ public class TicketService implements ITicketService {
         Ticket savedLost = ticketRepository.save(lostTicket);
 
         // Her iki ilanın sahibine uygulama içi bildirim gönder
-        notificationService.notifyMatched(savedLost, foundTicket);
+        notificationService.notifyMatched(savedLost, foundTicket, currentUser);
 
         return TicketResponse.fromEntity(savedLost);
     }

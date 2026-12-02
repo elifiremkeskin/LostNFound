@@ -2,6 +2,7 @@ package com.elifirem.controller.impl;
 
 import com.elifirem.controller.ITicketController;
 import com.elifirem.dto.request.CreateTicketRequest;
+import com.elifirem.dto.request.UpdateTicketRequest;
 import com.elifirem.dto.request.UpdateTicketStatusRequest;
 import com.elifirem.dto.response.TicketImageData;
 import com.elifirem.dto.response.TicketResponse;
@@ -41,6 +42,16 @@ public class TicketController implements ITicketController {
         return new ResponseEntity<>(ticketService.createTicket(request, currentUser), HttpStatus.CREATED);
     }
 
+    @PutMapping("/{id}")
+    @Override
+    public ResponseEntity<TicketResponse> updateTicket(
+            @PathVariable Long id,
+            @Valid @RequestBody UpdateTicketRequest request,
+            @AuthenticationPrincipal User currentUser
+    ) {
+        return ResponseEntity.ok(ticketService.updateTicket(id, request, currentUser));
+    }
+
     @PostMapping(value = "/{id}/image", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @Override
     public ResponseEntity<TicketResponse> uploadTicketImage(
@@ -78,10 +89,11 @@ public class TicketController implements ITicketController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate,
             @RequestParam(required = false) String location,
-            @RequestParam(required = false) String keyword
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) Integer limit
     ) {
         return ResponseEntity.ok(ticketService.filterTickets(
-                categoryId, warehouseId, type, status, startDate, endDate, location, keyword
+                categoryId, warehouseId, type, status, startDate, endDate, location, keyword, limit
         ));
     }
 

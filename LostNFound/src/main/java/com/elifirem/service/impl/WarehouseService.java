@@ -25,6 +25,11 @@ public class WarehouseService implements IWarehouseService {
     private final WarehouseRepository warehouseRepository;
     private final UserRepository userRepository;
 
+    // Boş/yalnızca boşluk içeren adres null olarak saklanır
+    private String normalizeAddress(String address) {
+        return (address == null || address.isBlank()) ? null : address.trim();
+    }
+
     // depo id -> o depoya atanmış ADMIN (bir depoda en fazla bir ADMIN olması beklenir)
     private Map<Long, User> adminsByWarehouseId() {
         Map<Long, User> map = new HashMap<>();
@@ -46,6 +51,7 @@ public class WarehouseService implements IWarehouseService {
         Warehouse warehouse = Warehouse.builder()
                 .name(request.name())
                 .location(request.location())
+                .address(normalizeAddress(request.address()))
                 .build();
 
         return WarehouseResponse.fromEntity(warehouseRepository.save(warehouse));
@@ -97,6 +103,7 @@ public class WarehouseService implements IWarehouseService {
 
         warehouse.setName(request.name());
         warehouse.setLocation(request.location());
+        warehouse.setAddress(normalizeAddress(request.address()));
         warehouseRepository.save(warehouse);
 
         if (newAdmin != null) {

@@ -8,6 +8,7 @@ public record WarehouseResponse(
         Long id,
         String name,
         String location,
+        String address,
         LocalDateTime createdAt,
         Long adminId,
         String adminFullName
@@ -21,6 +22,7 @@ public record WarehouseResponse(
                 warehouse.getId(),
                 warehouse.getName(),
                 warehouse.getLocation(),
+                warehouse.getAddress(),
                 warehouse.getCreatedAt(),
                 admin != null ? admin.getId() : null,
                 admin != null ? admin.getFullName() : null

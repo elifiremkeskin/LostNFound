@@ -285,16 +285,20 @@
                         <label for="filterEndDate" class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Bitiş Tarihi</label>
                         <input type="date" id="filterEndDate" class="w-full px-3 py-2.5 border border-slate-300 rounded-lg text-sm">
                     </div>
-                    <div class="flex items-end">
+                    <div>
+                        <label for="filterWarehouse" class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Depo</label>
+                        <select id="filterWarehouse" class="w-full px-3 py-2.5 border border-slate-300 rounded-lg text-sm">
+                            <option value="">Tüm Depolar</option>
+                        </select>
+                    </div>
+                    <div class="flex items-end gap-2">
                         <button onclick="loadTickets()"
-                                class="w-full bg-blue-900 hover:bg-blue-800 text-white font-semibold py-2.5 px-4 rounded-lg text-sm transition">
+                                class="flex-1 bg-blue-900 hover:bg-blue-800 text-white font-semibold py-2.5 px-3 rounded-lg text-sm transition">
                             Filtrele / Ara
                         </button>
-                    </div>
-                    <div class="flex items-end">
                         <button onclick="clearFilters()"
-                                class="w-full bg-pink-50 hover:bg-pink-100 text-pink-700 font-semibold py-2.5 px-4 rounded-lg text-sm transition border border-pink-200">
-                            Filtreleri Temizle
+                                class="flex-1 bg-pink-50 hover:bg-pink-100 text-pink-700 font-semibold py-2.5 px-3 rounded-lg text-sm transition border border-pink-200">
+                            Temizle
                         </button>
                     </div>
                 </div>
@@ -322,6 +326,12 @@
                     </thead>
                     <tbody id="ticketsTableBody" class="divide-y divide-slate-100 text-sm"></tbody>
                 </table>
+                </div>
+                <div id="loadMoreWrap" class="hidden px-5 py-4 border-t border-slate-100 text-center">
+                    <button id="loadMoreBtn" onclick="loadMoreTickets()"
+                            class="bg-sky-100 hover:bg-sky-200 text-blue-900 font-semibold py-2.5 px-6 rounded-lg text-sm transition">
+                        Daha Fazla Yükle
+                    </button>
                 </div>
             </div>
         </section>
@@ -514,10 +524,13 @@
         <section id="section-warehouses-manage" class="app-section hidden space-y-6 max-w-5xl">
             <div class="bg-white p-6 rounded-xl border border-slate-200 shadow-xs">
                 <h3 class="text-base font-bold text-slate-800 mb-4 border-b pb-3">Yeni Emanet Deposu Ekle</h3>
-                <form id="createWarehouseForm" class="grid grid-cols-1 md:grid-cols-3 gap-4">
-                    <input type="text" id="warehouseName" required placeholder="Depo Adı (Örn: Otogar Emanet)" class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
-                    <input type="text" id="warehouseLocation" required placeholder="Açık Adres / Konum" class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
-                    <button type="submit" class="bg-blue-900 hover:bg-blue-800 text-white font-semibold py-2 px-4 rounded-lg text-sm">Depo Ekle</button>
+                <form id="createWarehouseForm" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <input type="text" id="warehouseName" required maxlength="100" placeholder="Depo Adı (Örn: Otogar Emanet)" class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
+                    <input type="text" id="warehouseLocation" required maxlength="255" placeholder="Konum (Örn: Rektörlük Binası Zemin Kat)" class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
+                    <input type="text" id="warehouseAddress" maxlength="500" placeholder="Açık Adres (Opsiyonel: sokak, mahalle, ilçe)" class="md:col-span-2 px-3 py-2 border border-slate-300 rounded-lg text-sm">
+                    <div class="md:col-span-2">
+                        <button type="submit" class="bg-blue-900 hover:bg-blue-800 text-white font-semibold py-2 px-5 rounded-lg text-sm">Depo Ekle</button>
+                    </div>
                 </form>
             </div>
             <div class="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
@@ -527,6 +540,7 @@
                         <th class="py-3 px-4">ID</th>
                         <th class="py-3 px-4">Depo Adı</th>
                         <th class="py-3 px-4">Konum</th>
+                        <th class="py-3 px-4">Adres</th>
                         <th class="py-3 px-4">Yönetici (ADMIN)</th>
                         <th class="py-3 px-4 text-right">İşlem</th>
                     </tr>
@@ -544,6 +558,7 @@
                     <div class="flex justify-between"><dt class="text-slate-500">Kullanıcı Adı</dt><dd id="profileUsername" class="font-mono text-slate-800"></dd></div>
                     <div class="flex justify-between"><dt class="text-slate-500">Rol</dt><dd id="profileRole" class="font-semibold text-slate-800"></dd></div>
                     <div id="profileWarehouseRow" class="hidden flex justify-between"><dt class="text-slate-500">Depo</dt><dd id="profileWarehouse" class="font-semibold text-slate-800"></dd></div>
+                    <div id="profileWarehouseAddressRow" class="hidden flex justify-between gap-4"><dt class="text-slate-500">Depo Adresi</dt><dd id="profileWarehouseAddress" class="text-slate-800 text-right"></dd></div>
                 </dl>
                 <p class="text-xs text-slate-500">Kullanıcı adı, rol ve depo bilgisi yalnızca SUPER_ADMIN tarafından değiştirilebilir.</p>
             </div>
@@ -617,6 +632,10 @@
                 <input type="text" id="warehouseEditLocation" required maxlength="255" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
             </div>
             <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Açık Adres</label>
+                <textarea id="warehouseEditAddress" rows="2" maxlength="500" placeholder="Sokak, mahalle, ilçe..." class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"></textarea>
+            </div>
+            <div>
                 <label class="block text-xs font-semibold text-slate-600 mb-1">Depo Yöneticisi (ADMIN)</label>
                 <select id="warehouseEditAdmin" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"></select>
             </div>
@@ -637,6 +656,7 @@
         </div>
         <div class="p-6 space-y-4 overflow-y-auto">
             <div id="ticketModalError" class="hidden bg-red-50 border-l-4 border-red-600 text-red-700 p-3 text-sm rounded"></div>
+            <div id="ticketViewPanel" class="space-y-4">
             <div id="ticketViewImageWrap" class="hidden">
                 <img id="ticketViewImage" alt="Eşya görseli" onerror="document.getElementById('ticketViewImageWrap').classList.add('hidden')"
                      class="w-full max-h-72 object-contain rounded-xl border border-slate-200 bg-slate-50">
@@ -649,6 +669,7 @@
                 <div class="flex justify-between gap-4"><dt class="text-slate-500">Konum</dt><dd id="ticketViewLocation" class="text-slate-800 text-right"></dd></div>
                 <div class="flex justify-between gap-4"><dt class="text-slate-500">Olay Tarihi</dt><dd id="ticketViewDate" class="text-slate-800"></dd></div>
                 <div class="flex justify-between gap-4"><dt class="text-slate-500">Depo</dt><dd id="ticketViewWarehouse" class="text-slate-800"></dd></div>
+                <div id="ticketViewWarehouseAddressRow" class="hidden flex justify-between gap-4"><dt class="text-slate-500">Depo Adresi</dt><dd id="ticketViewWarehouseAddress" class="text-slate-800 text-right"></dd></div>
                 <div class="flex justify-between gap-4"><dt class="text-slate-500">Kaydı Açan</dt><dd id="ticketViewCreatedBy" class="text-slate-800"></dd></div>
                 <div class="flex justify-between gap-4"><dt class="text-slate-500">İletişim Bilgisi</dt><dd id="ticketViewContact" class="text-slate-800 text-right"></dd></div>
                 <div class="flex justify-between gap-4"><dt class="text-slate-500">Eşleşen Kayıt</dt><dd id="ticketViewMatched" class="font-mono text-slate-800"></dd></div>
@@ -660,9 +681,51 @@
             </div>
             <div class="flex justify-end gap-2 pt-2">
                 <button type="button" onclick="closeTicketModal()" class="bg-slate-200 hover:bg-slate-300 text-slate-700 font-medium py-2 px-4 rounded-lg text-sm transition">Kapat</button>
+                <button type="button" id="ticketEditBtn" onclick="startTicketEdit()" class="hidden bg-blue-900 hover:bg-blue-800 text-white font-semibold py-2 px-4 rounded-lg text-sm transition">Düzenle</button>
                 <button type="button" id="ticketDeleteBtn" onclick="modalDeleteTicket()" class="bg-red-600 hover:bg-red-700 text-white font-semibold py-2 px-4 rounded-lg text-sm transition disabled:bg-slate-300 disabled:text-slate-500 disabled:cursor-not-allowed disabled:hover:bg-slate-300">Sil</button>
                 <button type="button" id="ticketResolveBtn" onclick="modalResolveTicket()" class="hidden bg-emerald-700 hover:bg-emerald-600 text-white font-semibold py-2 px-4 rounded-lg text-sm transition">Teslim Et</button>
             </div>
+            </div>
+
+            <!-- Düzenleme (yalnızca ilan sahibi, OPEN durumunda) -->
+            <form id="ticketEditForm" class="hidden space-y-4">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Eşya Başlığı *</label>
+                    <input type="text" id="ticketEditTitle" required maxlength="150" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Kategori *</label>
+                    <select id="ticketEditCategory" required class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"></select>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Detaylı Açıklama *</label>
+                    <textarea id="ticketEditDescription" rows="3" required class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"></textarea>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Olay Tarihi *</label>
+                        <input type="date" id="ticketEditDate" required class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Yer *</label>
+                        <input type="text" id="ticketEditLocation" required maxlength="255" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+                    </div>
+                </div>
+                <div id="ticketEditContactWrap" class="hidden">
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">İletişim Bilgisi (Yönetici Alanı)</label>
+                    <input type="text" id="ticketEditContact" maxlength="255" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+                </div>
+                <div>
+                    <label for="ticketEditImage" class="block text-xs font-semibold text-slate-600 mb-1">Görseli Değiştir (Opsiyonel)</label>
+                    <input type="file" id="ticketEditImage" accept="image/jpeg,image/png,image/gif,image/webp"
+                           class="w-full text-sm text-slate-600 file:mr-3 file:py-2 file:px-4 file:rounded-lg file:border-0 file:bg-sky-100 file:text-blue-900 file:font-semibold hover:file:bg-sky-200 file:cursor-pointer">
+                    <p class="text-xs text-slate-400 mt-1">Boş bırakırsanız mevcut görsel korunur · en fazla 5 MB</p>
+                </div>
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" onclick="cancelTicketEdit()" class="bg-slate-200 hover:bg-slate-300 text-slate-700 font-medium py-2 px-4 rounded-lg text-sm transition">Vazgeç</button>
+                    <button type="submit" class="bg-emerald-700 hover:bg-emerald-600 text-white font-semibold py-2 px-4 rounded-lg text-sm transition">Kaydet</button>
+                </div>
+            </form>
         </div>
     </div>
 </div>

@@ -1,8 +1,11 @@
 package com.elifirem.repository.specification;
 
 import com.elifirem.entity.Ticket;
+import com.elifirem.entity.Warehouse;
 import com.elifirem.entity.enums.ETicketStatus;
 import com.elifirem.entity.enums.ETicketType;
+import jakarta.persistence.criteria.Join;
+import jakarta.persistence.criteria.JoinType;
 import jakarta.persistence.criteria.Predicate;
 import org.springframework.data.jpa.domain.Specification;
 
@@ -34,8 +37,15 @@ public class TicketSpecification {
                 predicates.add(criteriaBuilder.equal(root.get("category").get("id"), categoryId));
             }
 
+            // Depo filtresi: o depoya bağlı kayıtlar VEYA hiçbir depoya bağlı olmayan (warehouse_id = NULL) kayıtlar.
+            // Başka depoların kayıtları dahil edilmez.
             if (warehouseId != null) {
-                predicates.add(criteriaBuilder.equal(root.get("warehouse").get("id"), warehouseId));
+                // LEFT JOIN: depo bilgisi olmayan kayıtlar inner join ile elenmesin
+                Join<Ticket, Warehouse> warehouseJoin = root.join("warehouse", JoinType.LEFT);
+                predicates.add(criteriaBuilder.or(
+                        criteriaBuilder.equal(warehouseJoin.get("id"), warehouseId),
+                        criteriaBuilder.isNull(warehouseJoin.get("id"))
+                ));
             }
 
             if (type != null) {

@@ -10,5 +10,9 @@ public record CreateWarehouseRequest(
 
         @NotBlank(message = "Depo lokasyonu boş bırakılamaz")
         @Size(max = 255, message = "Lokasyon en fazla 255 karakter olabilir")
-        String location
+        String location,
+
+        // Opsiyonel: açık adres
+        @Size(max = 500, message = "Adres en fazla 500 karakter olabilir")
+        String address
 ) {}

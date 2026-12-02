@@ -23,27 +23,30 @@ public class NotificationService implements INotificationService {
 
     @Override
     @Transactional
-    public void notifyMatched(Ticket lostTicket, Ticket foundTicket) {
-        // Eşyanın bulunduğu / teslim edileceği depo: önce bulunan eşya kaydındaki depo, yoksa kayıp kaydındaki depo.
-        // İki kayıt farklı depolara ait olabilir veya hiç depo içermeyebilir; bildirim her durumda üretilir.
-        Warehouse warehouse = resolveItemWarehouse(lostTicket, foundTicket);
-        String place = describePlace(warehouse);
+    public void notifyMatched(Ticket lostTicket, Ticket foundTicket, User matchedBy) {
+        // Her iki bildirimde de aynı depo gösterilir:
+        // 1) Bulunan eşya (FOUND) kaydında depo varsa o depo,
+        // 2) yoksa eşleştirmeyi yapan yöneticinin deposu.
+        // Depo belirlenemezse (örn. depo atanmamış kayda SUPER_ADMIN eşleştirdiyse) null/yanlış depo yazılmaz.
+        Warehouse warehouse = resolveMatchWarehouse(foundTicket, matchedBy);
+        String details = describeWarehouseDetails(warehouse);
 
         save(lostTicket.getCreatedBy(), ENotificationType.MATCH_LOST,
                 "Kayıp eşyanız için eşleşme bulundu",
                 "\"" + lostTicket.getTitle() + "\" (#" + lostTicket.getId() + ") ilanınızla eşleşen bir eşya bulundu. "
                         + (warehouse != null
-                        ? "Eşyanızı " + place + " adresinden teslim alabilirsiniz. "
-                        : "Teslim noktası henüz belirlenmedi; lütfen depo yetkilileriyle iletişime geçin. ")
-                        + "Teslim alırken kimliğinizi ve ilan numaranızı (#" + lostTicket.getId() + ") yanınızda bulundurun.",
+                        ? "Eşyanızı teslim almak ve ayrıntılı bilgi için lütfen \"" + warehouse.getName() + "\" deposunu ziyaret edin." + details
+                        : "Teslim noktası henüz belirlenmedi; eşyanızı teslim almak için lütfen depo yetkilileriyle iletişime geçin."),
                 lostTicket, foundTicket, warehouse);
 
         save(foundTicket.getCreatedBy(), ENotificationType.MATCH_FOUND,
                 "Bulduğunuz eşya bir kayıp ilanıyla eşleşti",
                 "\"" + foundTicket.getTitle() + "\" (#" + foundTicket.getId() + ") kaydınız bir kayıp ilanıyla eşleşti. "
                         + (warehouse != null
-                        ? "Lütfen eşyayı " + place + " adresine teslim edin."
-                        : "Teslim noktası henüz belirlenmedi; lütfen depo yetkilileriyle iletişime geçin."),
+                        ? "Lütfen eşyayı \"" + warehouse.getName() + "\" deposuna teslim edin." + details
+                        + " Eşyayı zaten teslim ettiyseniz bu bildirimi dikkate almayabilirsiniz."
+                        : "Teslim noktası henüz belirlenmedi; lütfen depo yetkilileriyle iletişime geçin."
+                        + " Eşyayı zaten teslim ettiyseniz bu bildirimi dikkate almayabilirsiniz."),
                 foundTicket, lostTicket, warehouse);
     }
 
@@ -96,13 +99,32 @@ public class NotificationService implements INotificationService {
 
     // --- Yardımcılar ---
 
+    // Eşleştirme bildirimlerinde gösterilecek depo: önce FOUND kaydının deposu, yoksa eşleştirmeyi yapanın deposu
+    private Warehouse resolveMatchWarehouse(Ticket foundTicket, User matchedBy) {
+        Warehouse found = foundTicket.getWarehouse();
+        if (found != null && !found.isDeleted()) {
+            return found;
+        }
+        Warehouse adminWarehouse = matchedBy != null ? matchedBy.getWarehouse() : null;
+        return (adminWarehouse != null && !adminWarehouse.isDeleted()) ? adminWarehouse : null;
+    }
+
+    // " Konum: ... Adres: ..." (yalnızca dolu olanlar yazılır)
+    private String describeWarehouseDetails(Warehouse warehouse) {
+        if (warehouse == null) return "";
+        StringBuilder sb = new StringBuilder();
+        if (warehouse.getLocation() != null && !warehouse.getLocation().isBlank()) {
+            sb.append(" Konum: ").append(warehouse.getLocation()).append(".");
+        }
+        if (warehouse.getAddress() != null && !warehouse.getAddress().isBlank()) {
+            sb.append(" Adres: ").append(warehouse.getAddress()).append(".");
+        }
+        return sb.toString();
+    }
+
     private Warehouse resolveItemWarehouse(Ticket lostTicket, Ticket foundTicket) {
         if (foundTicket.getWarehouse() != null) return foundTicket.getWarehouse();
         return lostTicket.getWarehouse();
-    }
-
-    private String describePlace(Warehouse warehouse) {
-        return warehouse == null ? "" : "\"" + warehouse.getName() + "\" deposu (" + warehouse.getLocation() + ")";
     }
 
     private void save(User recipient, ENotificationType type, String title, String message,

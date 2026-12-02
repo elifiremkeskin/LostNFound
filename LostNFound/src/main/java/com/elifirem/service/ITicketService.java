@@ -1,6 +1,7 @@
 package com.elifirem.service;
 
 import com.elifirem.dto.request.CreateTicketRequest;
+import com.elifirem.dto.request.UpdateTicketRequest;
 import com.elifirem.dto.request.UpdateTicketStatusRequest;
 import com.elifirem.dto.response.TicketImageData;
 import com.elifirem.dto.response.TicketResponse;
@@ -16,6 +17,7 @@ import java.util.List;
 public interface ITicketService {
     TicketResponse createTicket(CreateTicketRequest request, User currentUser);
     TicketResponse getTicketById(Long id);
+    TicketResponse updateTicket(Long id, UpdateTicketRequest request, User currentUser);
     List<TicketResponse> filterTickets(
             Long categoryId,
             Long warehouseId,
@@ -24,7 +26,8 @@ public interface ITicketService {
             LocalDate startDate,
             LocalDate endDate,
             String location,
-            String keyword
+            String keyword,
+            Integer limit
     );
     List<TicketResponse> getMyTickets(User currentUser);
     TicketResponse matchTickets(Long lostTicketId, Long foundTicketId, User currentUser);
