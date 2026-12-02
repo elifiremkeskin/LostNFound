@@ -21,14 +21,14 @@ async function apiFetch(endpoint, options = {}) {
         if (response.status === 401) {
             logout();
         }
-        throw new Error("Bu işlem için yetkiniz bulunmuyor.");
+        throw new Error(tl("Bu işlem için yetkiniz bulunmuyor."));
     }
 
     if (response.status === 204) return null;
 
     const data = await response.json();
     if (!response.ok) {
-        throw new Error(data.message || data.error || "İşlem sırasında bir hata oluştu.");
+        throw new Error(translateServerMessage(data.message || data.error) || tl("İşlem sırasında bir hata oluştu."));
     }
     return data;
 }
@@ -51,14 +51,44 @@ function showToast(message, isError = false) {
     setTimeout(() => toast.classList.add("hidden"), 4000);
 }
 
+function refreshTodayChip() {
+    document.getElementById("todayChip").textContent =
+        new Date().toLocaleDateString(getLocale(), { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+}
+
+// Veri (kategori/depo) içeren açılır listelerin ilk ("Tümü / Seçilmedi") seçeneğini dile göre günceller.
+// Listeler yeniden kurulmadığı için kullanıcının seçimleri / yarım kalan formlar bozulmaz.
+function relabelPlaceholderOptions() {
+    const placeholders = {
+        filterCategory: "Tüm Kategoriler", matchLostCategory: "Tüm Kategoriler", matchFoundCategory: "Tüm Kategoriler",
+        filterWarehouse: "Tüm Depolar", ticketWarehouse: "Depo Seçilmedi", newUserWarehouse: "Bağlı Depo Seçin"
+    };
+    Object.entries(placeholders).forEach(([id, key]) => {
+        const first = document.getElementById(id)?.options[0];
+        if (first && first.value === "") first.textContent = tl(key);
+    });
+}
+
+// Dil değiştirildiğinde (i18n.js tarafından çağrılır) dinamik içerikleri yeniden çizer
+function onLanguageChanged() {
+    refreshTodayChip();
+    relabelPlaceholderOptions();
+    closeTicketModal();
+    closeUserModal();
+    closeWarehouseModal();
+    if (!document.getElementById("notifPanel").classList.contains("hidden")) loadNotifications();
+    if (currentSection) switchSection(currentSection);
+}
+window.onLanguageChanged = onLanguageChanged;
+
 // Sayfa İlk Açıldığında Rol Bazlı Arayüzü Hazırla
 document.addEventListener("DOMContentLoaded", async () => {
     document.getElementById("userFullName").textContent = currentUser.fullName;
     document.getElementById("userUsername").textContent = `@${currentUser.username}`;
     document.getElementById("userRoleBadge").textContent = currentUser.role;
     document.getElementById("userAvatar").textContent = (currentUser.fullName || "?").trim().charAt(0).toUpperCase();
-    document.getElementById("todayChip").textContent =
-        new Date().toLocaleDateString("tr-TR", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+    refreshTodayChip();
+    relabelPlaceholderOptions();
 
     // Rol Bazlı Menü ve Alan Renderlama
     if (currentUser.role === "ADMIN" || currentUser.role === "SUPER_ADMIN") {
@@ -98,7 +128,10 @@ const PAGE_META = {
     "profile": ["Profilim", "Hesap bilgilerinizi görüntüleyin ve güncelleyin"]
 };
 
+let currentSection = null;
+
 function switchSection(sectionKey) {
+    currentSection = sectionKey;
     document.querySelectorAll(".app-section").forEach(sec => sec.classList.add("hidden"));
     document.getElementById(`section-${sectionKey}`).classList.remove("hidden");
 
@@ -109,8 +142,8 @@ function switchSection(sectionKey) {
     }
     const meta = PAGE_META[sectionKey];
     if (meta) {
-        document.getElementById("pageTitle").textContent = meta[0];
-        document.getElementById("pageSubtitle").textContent = meta[1];
+        document.getElementById("pageTitle").textContent = tl(meta[0]);
+        document.getElementById("pageSubtitle").textContent = tl(meta[1]);
     }
     window.scrollTo({ top: 0 });
 
@@ -149,7 +182,7 @@ async function refreshNotificationCount() {
 }
 
 function formatNotifTime(value) {
-    return value ? new Date(value).toLocaleString("tr-TR", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
+    return value ? new Date(value).toLocaleString(getLocale(), { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
 }
 
 async function loadNotifications() {
@@ -164,14 +197,14 @@ async function loadNotifications() {
                     <span class="mt-1.5 w-2 h-2 rounded-full shrink-0 ${n.read ? "bg-transparent" : "bg-pink-500"}"></span>
                     <span class="min-w-0 flex-1">
                         <span class="flex items-center justify-between gap-2">
-                            <span class="px-2 py-0.5 text-[10px] font-semibold rounded-full ${cls}">${label}</span>
+                            <span class="px-2 py-0.5 text-[10px] font-semibold rounded-full ${cls}">${escapeHtml(tl(label))}</span>
                             <span class="text-[11px] text-slate-400 shrink-0">${escapeHtml(formatNotifTime(n.createdAt))}</span>
                         </span>
                         <span class="block text-sm font-semibold text-slate-800 mt-1">${escapeHtml(n.title)}</span>
                         <span class="block text-xs text-slate-600 mt-0.5">${escapeHtml(n.message)}</span>
                     </span>
                 </button>`;
-        }).join("") || `<div class="py-10 text-center text-sm text-slate-400">Henüz bildiriminiz yok.</div>`;
+        }).join("") || `<div class="py-10 text-center text-sm text-slate-400">${tl("Henüz bildiriminiz yok.")}</div>`;
     } catch (err) {
         list.innerHTML = `<div class="py-8 text-center text-sm text-red-600">${escapeHtml(err.message)}</div>`;
     }
@@ -251,11 +284,11 @@ document.getElementById("profileForm").addEventListener("submit", async (e) => {
     const currentPassword = document.getElementById("profileCurrentPassword").value;
 
     if (newPassword !== newPassword2) {
-        showToast("Yeni şifreler birbiriyle eşleşmiyor.", true);
+        showToast(tl("Yeni şifreler birbiriyle eşleşmiyor."), true);
         return;
     }
     if (newPassword && !currentPassword) {
-        showToast("Şifre değiştirmek için mevcut şifrenizi girmelisiniz.", true);
+        showToast(tl("Şifre değiştirmek için mevcut şifrenizi girmelisiniz."), true);
         return;
     }
 
@@ -274,7 +307,7 @@ document.getElementById("profileForm").addEventListener("submit", async (e) => {
         document.getElementById("userFullName").textContent = currentUser.fullName;
         ["profileCurrentPassword", "profileNewPassword", "profileNewPassword2"]
             .forEach(id => { document.getElementById(id).value = ""; });
-        showToast("Profil bilgileriniz güncellendi.");
+        showToast(tl("Profil bilgileriniz güncellendi."));
     } catch (err) {
         showToast(err.message, true);
     }
@@ -287,7 +320,7 @@ async function loadInitialDropdowns() {
         const filterCat = document.getElementById("filterCategory");
         const ticketCat = document.getElementById("ticketCategory");
 
-        filterCat.innerHTML = `<option value="">Tüm Kategoriler</option>`;
+        filterCat.innerHTML = `<option value="">${tl("Tüm Kategoriler")}</option>`;
         ticketCat.innerHTML = "";
 
         categories.forEach(c => {
@@ -297,7 +330,7 @@ async function loadInitialDropdowns() {
 
         // Eşleştirme sayfasındaki kategori filtreleri
         ["matchLostCategory", "matchFoundCategory"].forEach(id => {
-            document.getElementById(id).innerHTML = `<option value="">Tüm Kategoriler</option>` +
+            document.getElementById(id).innerHTML = `<option value="">${tl("Tüm Kategoriler")}</option>` +
                 categories.map(c => `<option value="${c.id}">${c.name}</option>`).join("");
         });
 
@@ -308,12 +341,12 @@ async function loadInitialDropdowns() {
         // Kayıt filtresindeki depo listesi (yalnızca erişilebilir depolar gelir)
         const filterWh = document.getElementById("filterWarehouse");
         const selectedFilterWh = filterWh.value;
-        filterWh.innerHTML = `<option value="">Tüm Depolar</option>` +
+        filterWh.innerHTML = `<option value="">${tl("Tüm Depolar")}</option>` +
             warehouses.map(w => `<option value="${w.id}">${escapeHtml(w.name)}</option>`).join("");
         filterWh.value = selectedFilterWh;
 
-        ticketWh.innerHTML = `<option value="">Depo Seçilmedi</option>`;
-        userWh.innerHTML = `<option value="">Bağlı Depo Seçin</option>`;
+        ticketWh.innerHTML = `<option value="">${tl("Depo Seçilmedi")}</option>`;
+        userWh.innerHTML = `<option value="">${tl("Bağlı Depo Seçin")}</option>`;
 
         warehouses.forEach(w => {
             ticketWh.innerHTML += `<option value="${w.id}">${w.name} (${w.location})</option>`;
@@ -349,12 +382,12 @@ const STATUS_CLASSES = {
 
 function typeBadge(type) {
     return type === "LOST"
-        ? `<span class="px-2.5 py-1 text-xs font-semibold rounded-full bg-pink-100 text-pink-700">KAYIP</span>`
-        : `<span class="px-2.5 py-1 text-xs font-semibold rounded-full bg-sky-100 text-sky-800">BULUNAN</span>`;
+        ? `<span class="px-2.5 py-1 text-xs font-semibold rounded-full bg-pink-100 text-pink-700">${tl("KAYIP")}</span>`
+        : `<span class="px-2.5 py-1 text-xs font-semibold rounded-full bg-sky-100 text-sky-800">${tl("BULUNAN")}</span>`;
 }
 
 function statusBadge(status) {
-    return `<span class="px-2.5 py-1 text-xs font-semibold rounded-full ${STATUS_CLASSES[status] || "bg-slate-100 text-slate-700"}">${STATUS_LABELS[status] || escapeHtml(status)}</span>`;
+    return `<span class="px-2.5 py-1 text-xs font-semibold rounded-full ${STATUS_CLASSES[status] || "bg-slate-100 text-slate-700"}">${STATUS_LABELS[status] ? tl(STATUS_LABELS[status]) : escapeHtml(status)}</span>`;
 }
 
 // Bir kayıt işleminden sonra görünür ekranı yeniler
@@ -386,7 +419,7 @@ async function loadTickets(limit = TICKETS_PAGE_SIZE) {
     const endDate = document.getElementById("filterEndDate").value;
 
     if (startDate && endDate && startDate > endDate) {
-        showToast("Başlangıç tarihi, bitiş tarihinden sonra olamaz.", true);
+        showToast(tl("Başlangıç tarihi, bitiş tarihinden sonra olamaz."), true);
         return;
     }
 
@@ -408,7 +441,7 @@ async function loadTickets(limit = TICKETS_PAGE_SIZE) {
         ticketsCache = {};
         tickets.forEach(t => { ticketsCache[t.id] = t; });
         const tbody = document.getElementById("ticketsTableBody");
-        document.getElementById("ticketCount").textContent = `${tickets.length}${hasMore ? "+" : ""} kayıt`;
+        document.getElementById("ticketCount").textContent = tl("{0} kayıt", `${tickets.length}${hasMore ? "+" : ""}`);
         document.getElementById("loadMoreWrap").classList.toggle("hidden", !hasMore);
         tbody.innerHTML = tickets.map(t => `
             <tr class="hover:bg-sky-50/60 cursor-pointer" onclick="openTicketModal(${t.id})">
@@ -426,12 +459,12 @@ async function loadTickets(limit = TICKETS_PAGE_SIZE) {
                 <td class="py-4 px-4 text-xs text-slate-500 whitespace-nowrap">${escapeHtml(t.eventDate)}</td>
                 <td class="py-4 px-4">${statusBadge(t.status)}</td>
                 <td class="py-4 px-5 text-right">
-                    <span class="inline-block text-xs font-semibold text-blue-900 bg-sky-100 hover:bg-sky-200 px-3 py-1.5 rounded-lg">Detay ›</span>
+                    <span class="inline-block text-xs font-semibold text-blue-900 bg-sky-100 hover:bg-sky-200 px-3 py-1.5 rounded-lg">${tl("Detay ›")}</span>
                 </td>
             </tr>
         `).join("") || `<tr><td colspan="8" class="py-14 text-center">
-                <div class="text-slate-400 text-sm">Filtrelere uygun kayıt bulunamadı.</div>
-                <div class="text-xs text-slate-400 mt-1">Filtreleri değiştirmeyi veya temizlemeyi deneyin.</div>
+                <div class="text-slate-400 text-sm">${tl("Filtrelere uygun kayıt bulunamadı.")}</div>
+                <div class="text-xs text-slate-400 mt-1">${tl("Filtreleri değiştirmeyi veya temizlemeyi deneyin.")}</div>
             </td></tr>`;
     } catch (err) {
         showToast(err.message, true);
@@ -445,7 +478,7 @@ function openTicketModal(id) {
     if (!t) return;
     modalTicketId = id;
 
-    const statusLabels = { OPEN: "Açık", MATCHED: "Eşleşti", RESOLVED: "Teslim Edildi", CLOSED: "Kapatıldı" };
+    const statusLabels = { OPEN: tl("Açık"), MATCHED: tl("Eşleşti"), RESOLVED: tl("Teslim Edildi"), CLOSED: tl("Kapatıldı") };
     const setText = (elId, value) => { document.getElementById(elId).textContent = value || "-"; };
     const fmtDateTime = v => v ? v.replace("T", " ").substring(0, 16) : "-";
 
@@ -454,7 +487,7 @@ function openTicketModal(id) {
     document.getElementById("ticketEditForm").classList.add("hidden");
     setText("ticketModalTitle", t.title);
     setText("ticketViewId", "#" + t.id);
-    setText("ticketViewType", t.type === "LOST" ? "Kayıp (LOST)" : "Bulunan (FOUND)");
+    setText("ticketViewType", t.type === "LOST" ? tl("Kayıp (LOST)") : tl("Bulunan (FOUND)"));
     setText("ticketViewStatus", `${statusLabels[t.status] || t.status} (${t.status})`);
     setText("ticketViewDescription", t.description);
     setText("ticketViewCategory", t.categoryName);
@@ -490,7 +523,7 @@ function openTicketModal(id) {
     const deleteBtn = document.getElementById("ticketDeleteBtn");
     const allowed = canDeleteTicket(t);
     deleteBtn.disabled = !allowed;
-    deleteBtn.title = allowed ? "" : "Bu ilanı silme yetkiniz yok";
+    deleteBtn.title = allowed ? "" : tl("Bu ilanı silme yetkiniz yok");
     document.getElementById("ticketModal").classList.remove("hidden");
 }
 
@@ -550,7 +583,7 @@ document.getElementById("ticketEditForm").addEventListener("submit", async (e) =
 
     const imageFile = document.getElementById("ticketEditImage").files[0] || null;
     if (imageFile && (!ALLOWED_IMAGE_TYPES.includes(imageFile.type) || imageFile.size > MAX_IMAGE_BYTES)) {
-        showTicketModalError("Görsel JPEG, PNG, GIF veya WEBP olmalı ve en fazla 5 MB olabilir.");
+        showTicketModalError(tl("Görsel JPEG, PNG, GIF veya WEBP olmalı ve en fazla 5 MB olabilir."));
         return;
     }
 
@@ -578,8 +611,8 @@ document.getElementById("ticketEditForm").addEventListener("submit", async (e) =
         }
 
         closeTicketModal();
-        if (imageError) showToast(`İlan güncellendi ancak görsel yüklenemedi: ${imageError}`, true);
-        else showToast("İlan güncellendi.");
+        if (imageError) showToast(tl("İlan güncellendi ancak görsel yüklenemedi: {0}", imageError), true);
+        else showToast(tl("İlan güncellendi."));
         refreshAfterTicketChange();
     } catch (err) {
         showTicketModalError(err.message);
@@ -587,11 +620,11 @@ document.getElementById("ticketEditForm").addEventListener("submit", async (e) =
 });
 
 async function modalDeleteTicket() {
-    if (!modalTicketId || !canDeleteTicket(ticketsCache[modalTicketId] || {}) || !confirm("Bu ilanı silmek istediğinize emin misiniz?")) return;
+    if (!modalTicketId || !canDeleteTicket(ticketsCache[modalTicketId] || {}) || !confirm(tl("Bu ilanı silmek istediğinize emin misiniz?"))) return;
     try {
         await apiFetch(`/tickets/${modalTicketId}`, { method: "DELETE" });
         closeTicketModal();
-        showToast("Kayıt sistemden kaldırıldı (Soft Delete).");
+        showToast(tl("Kayıt sistemden kaldırıldı (Soft Delete)."));
         refreshAfterTicketChange();
     } catch (err) {
         showTicketModalError(err.message);
@@ -606,7 +639,7 @@ async function modalResolveTicket() {
             body: JSON.stringify({ status: "RESOLVED" })
         });
         closeTicketModal();
-        showToast("Eşya teslim edildi olarak işaretlendi.");
+        showToast(tl("Eşya teslim edildi olarak işaretlendi."));
         refreshAfterTicketChange();
     } catch (err) {
         showTicketModalError(err.message);
@@ -620,7 +653,7 @@ document.addEventListener("keydown", (e) => {
 // --- Genel Bakış (Dashboard) ---
 // Sayılar mevcut GET /tickets sonucundan hesaplanır; backend'e yeni bir kural eklenmemiştir.
 async function loadDashboard() {
-    document.getElementById("dashGreeting").textContent = `Merhaba, ${(currentUser.fullName || "").split(" ")[0]}`;
+    document.getElementById("dashGreeting").textContent = tl("Merhaba, {0}", (currentUser.fullName || "").split(" ")[0]);
     try {
         const tickets = await apiFetch("/tickets");
         ticketsCache = {};
@@ -643,7 +676,7 @@ async function loadDashboard() {
         Object.entries(stats).forEach(([id, n]) => {
             document.getElementById(`${id}Count`).textContent = n;
             document.getElementById(`${id}Bar`).style.width = `${pct(n)}%`;
-            document.getElementById(`${id}Caption`).textContent = `${captions[id]} · %${pct(n)}`;
+            document.getElementById(`${id}Caption`).textContent = tl("{0} · %{1}", tl(captions[id]), pct(n));
         });
 
         // Durum dağılımı
@@ -653,11 +686,11 @@ async function loadDashboard() {
         ];
         document.getElementById("dashStatusBar").innerHTML = statusDefs.map(([st, color]) => {
             const n = count(t => t.status === st);
-            return n ? `<div class="${color} h-full" style="width:${pct(n)}%" title="${STATUS_LABELS[st]}: ${n}"></div>` : "";
+            return n ? `<div class="${color} h-full" style="width:${pct(n)}%" title="${tl(STATUS_LABELS[st])}: ${n}"></div>` : "";
         }).join("");
         document.getElementById("dashStatusLegend").innerHTML = statusDefs.map(([st, color]) => `
             <div class="flex items-center justify-between">
-                <span class="flex items-center gap-2 text-slate-600"><span class="w-2.5 h-2.5 rounded-full ${color}"></span>${STATUS_LABELS[st]}</span>
+                <span class="flex items-center gap-2 text-slate-600"><span class="w-2.5 h-2.5 rounded-full ${color}"></span>${tl(STATUS_LABELS[st])}</span>
                 <span class="font-semibold text-slate-800">${count(t => t.status === st)}</span>
             </div>`).join("");
 
@@ -668,7 +701,7 @@ async function loadDashboard() {
             d.setDate(d.getDate() - i);
             days.push({
                 key: d.toLocaleDateString("sv-SE"),
-                label: d.toLocaleDateString("tr-TR", { weekday: "short" })
+                label: d.toLocaleDateString(getLocale(), { weekday: "short" })
             });
         }
         const perDay = days.map(d => tickets.filter(t => (t.createdAt || "").slice(0, 10) === d.key).length);
@@ -690,7 +723,7 @@ async function loadDashboard() {
                     <div class="text-xs text-slate-500 truncate">${escapeHtml(t.categoryName || "-")} · ${escapeHtml(t.location)} · ${escapeHtml(t.eventDate)}</div>
                 </div>
                 ${statusBadge(t.status)}
-            </button>`).join("") || `<div class="py-12 text-center text-sm text-slate-400">Henüz kayıt bulunmuyor.</div>`;
+            </button>`).join("") || `<div class="py-12 text-center text-sm text-slate-400">${tl("Henüz kayıt bulunmuyor.")}</div>`;
     } catch (err) {
         showToast(err.message, true);
     }
@@ -735,9 +768,9 @@ document.getElementById("createTicketForm").addEventListener("submit", async (e)
         clearImagePreview();
         applyDefaultWarehouse(); // reset() depo seçimini sıfırladığı için ADMIN'in deposunu tekrar seç
         if (imageError) {
-            showToast(`İlan oluşturuldu ancak görsel yüklenemedi: ${imageError}`, true);
+            showToast(tl("İlan oluşturuldu ancak görsel yüklenemedi: {0}", imageError), true);
         } else {
-            showToast("İlan başarıyla oluşturuldu.");
+            showToast(tl("İlan başarıyla oluşturuldu."));
         }
         switchSection("tickets-list");
     } catch (err) {
@@ -763,12 +796,12 @@ document.getElementById("ticketImageInput").addEventListener("change", (e) => {
 
     // Hızlı geri bildirim için istemci tarafı kontrol; asıl doğrulama backend'dedir
     if (!ALLOWED_IMAGE_TYPES.includes(file.type)) {
-        showToast("Yalnızca JPEG, PNG, GIF veya WEBP görseller yüklenebilir.", true);
+        showToast(tl("Yalnızca JPEG, PNG, GIF veya WEBP görseller yüklenebilir."), true);
         e.target.value = "";
         return;
     }
     if (file.size > MAX_IMAGE_BYTES) {
-        showToast("Görsel en fazla 5 MB olabilir.", true);
+        showToast(tl("Görsel en fazla 5 MB olabilir."), true);
         e.target.value = "";
         return;
     }
@@ -789,10 +822,10 @@ async function uploadTicketImage(ticketId, file) {
     });
 
     if (response.status === 401) { logout(); return; }
-    if (response.status === 403) throw new Error("Bu işlem için yetkiniz bulunmuyor.");
+    if (response.status === 403) throw new Error(tl("Bu işlem için yetkiniz bulunmuyor."));
     if (!response.ok) {
-        let message = "Görsel yüklenemedi.";
-        try { message = (await response.json()).error || message; } catch (ignored) { /* gövde JSON değil */ }
+        let message = tl("Görsel yüklenemedi.");
+        try { message = translateServerMessage((await response.json()).error) || message; } catch (ignored) { /* gövde JSON değil */ }
         throw new Error(message);
     }
 }
@@ -811,11 +844,11 @@ async function loadMyTickets() {
                 <td class="py-3 px-4">${t.categoryName || "-"}</td>
                 <td class="py-3 px-4">${statusBadge(t.status)}</td>
                 <td class="py-3 px-4 text-right space-x-3" onclick="event.stopPropagation()">
-                    <button onclick="openTicketModal(${t.id})" class="text-xs text-blue-800 hover:underline">Detay</button>
-                    <button onclick="deleteTicket(${t.id})" class="text-xs text-red-600 hover:underline">Sil</button>
+                    <button onclick="openTicketModal(${t.id})" class="text-xs text-blue-800 hover:underline">${tl("Detay")}</button>
+                    <button onclick="deleteTicket(${t.id})" class="text-xs text-red-600 hover:underline">${tl("Sil")}</button>
                 </td>
             </tr>
-        `).join("") || `<tr><td colspan="6" class="py-6 text-center text-slate-400">Henüz ilanınız bulunmuyor.</td></tr>`;
+        `).join("") || `<tr><td colspan="6" class="py-6 text-center text-slate-400">${tl("Henüz ilanınız bulunmuyor.")}</td></tr>`;
     } catch (err) {
         showToast(err.message, true);
     }
@@ -827,7 +860,7 @@ async function resolveTicket(id) {
             method: "PATCH",
             body: JSON.stringify({ status: "RESOLVED" })
         });
-        showToast("Eşya teslim edildi olarak işaretlendi.");
+        showToast(tl("Eşya teslim edildi olarak işaretlendi."));
         loadTickets();
     } catch (err) {
         showToast(err.message, true);
@@ -835,10 +868,10 @@ async function resolveTicket(id) {
 }
 
 async function deleteTicket(id) {
-    if (!confirm("Bu ilanı silmek istediğinize emin misiniz?")) return;
+    if (!confirm(tl("Bu ilanı silmek istediğinize emin misiniz?"))) return;
     try {
         await apiFetch(`/tickets/${id}`, { method: "DELETE" });
-        showToast("Kayıt sistemden kaldırıldı (Soft Delete).");
+        showToast(tl("Kayıt sistemden kaldırıldı (Soft Delete)."));
         loadTickets();
         loadMyTickets();
     } catch (err) {
@@ -873,7 +906,7 @@ async function loadMatchList(kind) {
     const endDate = document.getElementById(`${p}EndDate`).value;
 
     if (startDate && endDate && startDate > endDate) {
-        showToast("Başlangıç tarihi, bitiş tarihinden sonra olamaz.", true);
+        showToast(tl("Başlangıç tarihi, bitiş tarihinden sonra olamaz."), true);
         return;
     }
 
@@ -902,7 +935,7 @@ async function loadMatchList(kind) {
                     ${t.warehouseName ? ` · <span class="text-blue-800 font-medium">${escapeHtml(t.warehouseName)}</span>` : ""}
                 </div>
             </button>
-        `).join("") || `<div class="p-6 text-center text-xs text-slate-400">Kayıt bulunamadı.</div>`;
+        `).join("") || `<div class="p-6 text-center text-xs text-slate-400">${tl("Kayıt bulunamadı.")}</div>`;
 
         refreshMatchHighlight(kind);
     } catch (err) {
@@ -935,9 +968,9 @@ function refreshMatchHighlight(kind) {
 function updateMatchSummary() {
     const lost = matchState.lost;
     const found = matchState.found;
-    const label = t => t ? `<b>#${t.id} ${escapeHtml(t.title)}</b>` : `<span class="text-slate-400">seçilmedi</span>`;
+    const label = t => t ? `<b>#${t.id} ${escapeHtml(t.title)}</b>` : `<span class="text-slate-400">${tl("seçilmedi")}</span>`;
     document.getElementById("matchSummary").innerHTML =
-        `Kayıp: ${label(lost)} &nbsp;↔&nbsp; Bulunan: ${label(found)}`;
+        `${tl("Kayıp")}: ${label(lost)} &nbsp;↔&nbsp; ${tl("Bulunan")}: ${label(found)}`;
     document.getElementById("matchSubmitBtn").disabled = !(lost && found);
 }
 
@@ -952,7 +985,7 @@ async function submitMatch() {
 
     try {
         await apiFetch(`/tickets/match?lostTicketId=${matchState.lost.id}&foundTicketId=${matchState.found.id}`, { method: "POST" });
-        showToast("Kayıp ve bulunan eşya kayıtları başarıyla eşleştirildi.");
+        showToast(tl("Kayıp ve bulunan eşya kayıtları başarıyla eşleştirildi."));
         resetMatchSelection();
         loadMatchLists();
     } catch (err) {
@@ -980,7 +1013,7 @@ async function loadUsers() {
                 <td class="py-3 px-4"><span class="px-2 py-0.5 text-xs rounded bg-blue-100 text-blue-900 font-semibold">${u.role}</span></td>
                 <td class="py-3 px-4 text-xs text-slate-500">${u.warehouseName || "-"}</td>
                 <td class="py-3 px-4 text-right">
-                    <button onclick="event.stopPropagation(); deleteUser(${u.id})" class="text-xs text-red-600 hover:underline">Sil</button>
+                    <button onclick="event.stopPropagation(); deleteUser(${u.id})" class="text-xs text-red-600 hover:underline">${tl("Sil")}</button>
                 </td>
             </tr>
         `).join("");
@@ -1074,7 +1107,7 @@ document.getElementById("userEditForm").addEventListener("submit", async (e) => 
     try {
         await apiFetch(`/users/${modalUserId}`, { method: "PUT", body: JSON.stringify(body) });
         closeUserModal();
-        showToast("Kullanıcı bilgileri güncellendi.");
+        showToast(tl("Kullanıcı bilgileri güncellendi."));
         loadUsers();
     } catch (err) {
         showUserModalError(err.message);
@@ -1094,7 +1127,7 @@ document.getElementById("createUserForm").addEventListener("submit", async (e) =
     try {
         await apiFetch("/users", { method: "POST", body: JSON.stringify(body) });
         e.target.reset();
-        showToast("Kullanıcı başarıyla oluşturuldu.");
+        showToast(tl("Kullanıcı başarıyla oluşturuldu."));
         loadUsers();
     } catch (err) {
         showToast(err.message, true);
@@ -1102,10 +1135,10 @@ document.getElementById("createUserForm").addEventListener("submit", async (e) =
 });
 
 async function deleteUser(id) {
-    if (!confirm("Kullanıcıyı silmek istediğinize emin misiniz?")) return;
+    if (!confirm(tl("Kullanıcıyı silmek istediğinize emin misiniz?"))) return;
     try {
         await apiFetch(`/users/${id}`, { method: "DELETE" });
-        showToast("Kullanıcı pasife alındı.");
+        showToast(tl("Kullanıcı pasife alındı."));
         loadUsers();
     } catch (err) {
         showToast(err.message, true);
@@ -1127,10 +1160,10 @@ async function loadWarehousesTable() {
                 <td class="py-3 px-4 font-semibold">${escapeHtml(w.name)}</td>
                 <td class="py-3 px-4 text-slate-600">${escapeHtml(w.location)}</td>
                 <td class="py-3 px-4 text-slate-600 max-w-xs truncate" title="${escapeHtml(w.address || "")}">${w.address ? escapeHtml(w.address) : `<span class="text-slate-400">-</span>`}</td>
-                <td class="py-3 px-4 text-slate-600">${w.adminFullName ? escapeHtml(w.adminFullName) : `<span class="text-slate-400">Atanmamış</span>`}</td>
+                <td class="py-3 px-4 text-slate-600">${w.adminFullName ? escapeHtml(w.adminFullName) : `<span class="text-slate-400">${tl("Atanmamış")}</span>`}</td>
                 <td class="py-3 px-4 text-right space-x-3" onclick="event.stopPropagation()">
-                    <button onclick="openWarehouseModal(${w.id})" class="text-xs text-blue-800 hover:underline">Düzenle</button>
-                    <button onclick="deleteWarehouse(${w.id})" class="text-xs text-red-600 hover:underline">Sil</button>
+                    <button onclick="openWarehouseModal(${w.id})" class="text-xs text-blue-800 hover:underline">${tl("Düzenle")}</button>
+                    <button onclick="deleteWarehouse(${w.id})" class="text-xs text-red-600 hover:underline">${tl("Sil")}</button>
                 </td>
             </tr>
         `).join("");
@@ -1156,11 +1189,11 @@ async function openWarehouseModal(id) {
     document.getElementById("warehouseEditAddress").value = w.address || "";
 
     const sel = document.getElementById("warehouseEditAdmin");
-    sel.innerHTML = `<option value="">${w.adminId ? "(Mevcut yönetici korunsun)" : "(Atanmamış)"}</option>`;
+    sel.innerHTML = `<option value="">${w.adminId ? tl("(Mevcut yönetici korunsun)") : tl("(Atanmamış)")}</option>`;
     try {
         const users = await apiFetch("/users");
         users.filter(u => u.role === "ADMIN").forEach(u => {
-            const where = u.warehouseName ? ` — şu an: ${u.warehouseName}` : "";
+            const where = u.warehouseName ? ` — ${tl("şu an: {0}", u.warehouseName)}` : "";
             sel.innerHTML += `<option value="${u.id}">${escapeHtml(u.fullName)} (${escapeHtml(u.username)})${escapeHtml(where)}</option>`;
         });
         if (w.adminId) sel.value = String(w.adminId);
@@ -1188,7 +1221,7 @@ document.getElementById("warehouseEditForm").addEventListener("submit", async (e
     try {
         await apiFetch(`/warehouses/${modalWarehouseId}`, { method: "PUT", body: JSON.stringify(body) });
         closeWarehouseModal();
-        showToast("Depo bilgileri güncellendi.");
+        showToast(tl("Depo bilgileri güncellendi."));
         loadWarehousesTable();
         loadInitialDropdowns();
     } catch (err) {
@@ -1208,7 +1241,7 @@ document.getElementById("createWarehouseForm").addEventListener("submit", async 
             })
         });
         e.target.reset();
-        showToast("Yeni depo eklendi.");
+        showToast(tl("Yeni depo eklendi."));
         loadWarehousesTable();
         loadInitialDropdowns();
     } catch (err) {
@@ -1217,10 +1250,10 @@ document.getElementById("createWarehouseForm").addEventListener("submit", async 
 });
 
 async function deleteWarehouse(id) {
-    if (!confirm("Depoyu silmek istediğinize emin misiniz?")) return;
+    if (!confirm(tl("Depoyu silmek istediğinize emin misiniz?"))) return;
     try {
         await apiFetch(`/warehouses/${id}`, { method: "DELETE" });
-        showToast("Depo silindi (Soft Delete).");
+        showToast(tl("Depo silindi (Soft Delete)."));
         loadWarehousesTable();
         loadInitialDropdowns();
     } catch (err) {
@@ -1237,7 +1270,7 @@ async function loadCategoriesTable() {
                 <td class="py-3 px-4 font-mono text-xs">#${c.id}</td>
                 <td class="py-3 px-4 font-semibold">${c.name}</td>
                 <td class="py-3 px-4 text-right">
-                    <button onclick="deleteCategory(${c.id})" class="text-xs text-red-600 hover:underline">Sil</button>
+                    <button onclick="deleteCategory(${c.id})" class="text-xs text-red-600 hover:underline">${tl("Sil")}</button>
                 </td>
             </tr>
         `).join("");
@@ -1254,7 +1287,7 @@ document.getElementById("createCategoryForm").addEventListener("submit", async (
             body: JSON.stringify({ name: document.getElementById("categoryName").value })
         });
         e.target.reset();
-        showToast("Yeni kategori eklendi.");
+        showToast(tl("Yeni kategori eklendi."));
         loadCategoriesTable();
         loadInitialDropdowns();
     } catch (err) {
@@ -1263,10 +1296,10 @@ document.getElementById("createCategoryForm").addEventListener("submit", async (
 });
 
 async function deleteCategory(id) {
-    if (!confirm("Kategoriyi silmek istediğinize emin misiniz?")) return;
+    if (!confirm(tl("Kategoriyi silmek istediğinize emin misiniz?"))) return;
     try {
         await apiFetch(`/categories/${id}`, { method: "DELETE" });
-        showToast("Kategori silindi (Soft Delete).");
+        showToast(tl("Kategori silindi (Soft Delete)."));
         loadCategoriesTable();
         loadInitialDropdowns();
     } catch (err) {

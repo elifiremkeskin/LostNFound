@@ -34,7 +34,7 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/auth/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/tickets/**", "/api/categories/**").permitAll()
-                        .requestMatchers("/", "/login.html", "/index.html", "/app.js", "/favicon.ico").permitAll()
+                        .requestMatchers("/", "/login.html", "/index.html", "/app.js", "/i18n.js", "/favicon.ico").permitAll()
                         .anyRequest().authenticated()
                 )
                 .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class);

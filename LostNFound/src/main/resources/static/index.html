@@ -27,6 +27,11 @@
         tbody tr { transition: background-color .12s; }
         .stat-card { transition: transform .15s, box-shadow .15s; }
         .stat-card:hover { transform: translateY(-2px); box-shadow: 0 8px 20px rgba(15,23,42,.08); }
+        /* Dil değiştirici (Türkçe / English) */
+        .lang-switch { display: inline-flex; border: 1px solid #cbd5e1; border-radius: 9999px; overflow: hidden; background: #fff; }
+        .lang-switch button { padding: 6px 12px; font-size: 12px; font-weight: 600; color: #475569; transition: background-color .15s, color .15s; }
+        .lang-switch button:hover { background: #e0f2fe; }
+        .lang-switch button.active { background: #1e3a8a; color: #fff; }
     </style>
 </head>
 <body class="bg-[#f3f6fb] text-slate-800 min-h-screen flex">
@@ -136,6 +141,11 @@
             <p id="pageSubtitle" class="text-sm text-slate-500 truncate">Sistemdeki tüm kayıp ve bulunan eşya kayıtları</p>
         </div>
         <div class="flex items-center gap-3 shrink-0">
+            <!-- Dil Değiştirici -->
+            <div class="lang-switch" role="group" aria-label="Language / Dil">
+                <button type="button" data-lang-btn="tr" onclick="setLanguage('tr')">Türkçe</button>
+                <button type="button" data-lang-btn="en" onclick="setLanguage('en')">English</button>
+            </div>
             <!-- Bildirimler -->
             <div class="relative" id="notifWrap">
                 <button type="button" id="notifBtn" onclick="toggleNotifications()" title="Bildirimler" aria-label="Bildirimler"
@@ -431,7 +441,7 @@
         <section id="section-match-tickets" class="app-section hidden space-y-5 max-w-6xl">
             <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-xs">
                 <h3 class="text-base font-bold text-slate-800">Kayıp ve Bulunan Eşya Eşleştirme</h3>
-                <p class="text-xs text-slate-500 mt-1">Her listeden bir kayıt seçin. Yalnızca <b>OPEN</b> durumundaki bir <b>LOST</b> kaydı ile bir <b>FOUND</b> kaydı eşleştirilebilir.</p>
+                <p class="text-xs text-slate-500 mt-1" data-i18n-html>Her listeden bir kayıt seçin. Yalnızca <b>OPEN</b> durumundaki bir <b>LOST</b> kaydı ile bir <b>FOUND</b> kaydı eşleştirilebilir.</p>
             </div>
 
             <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
@@ -784,6 +794,7 @@
     </div>
 </div>
 
+<script src="i18n.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

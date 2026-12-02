@@ -10,6 +10,11 @@
         body { font-family: 'Inter', sans-serif; }
         input:focus { outline: none; border-color: #38bdf8 !important; box-shadow: 0 0 0 3px rgba(56,189,248,.25); }
         input { transition: border-color .15s, box-shadow .15s; }
+        /* Dil değiştirici (Türkçe / English) */
+        .lang-switch { display: inline-flex; border: 1px solid rgba(255,255,255,.3); border-radius: 9999px; overflow: hidden; background: rgba(255,255,255,.08); }
+        .lang-switch button { padding: 5px 12px; font-size: 12px; font-weight: 600; color: #bfdbfe; transition: background-color .15s, color .15s; }
+        .lang-switch button:hover { background: rgba(255,255,255,.16); }
+        .lang-switch button.active { background: #fff; color: #172554; }
     </style>
 </head>
 <body class="bg-[#f3f6fb] min-h-screen flex flex-col justify-between">
@@ -26,7 +31,13 @@
                 <p class="text-xs text-blue-200">Vatandaş ve Depo Yönetim Portalı</p>
             </div>
         </div>
-        <span class="text-xs bg-pink-400/20 px-3 py-1 rounded-full text-pink-200 border border-pink-300/30">Resmi Hizmet Portalı</span>
+        <div class="flex items-center gap-3">
+            <div class="lang-switch" role="group" aria-label="Language / Dil">
+                <button type="button" data-lang-btn="tr" onclick="setLanguage('tr')">Türkçe</button>
+                <button type="button" data-lang-btn="en" onclick="setLanguage('en')">English</button>
+            </div>
+            <span class="hidden sm:inline text-xs bg-pink-400/20 px-3 py-1 rounded-full text-pink-200 border border-pink-300/30">Resmi Hizmet Portalı</span>
+        </div>
     </div>
 </header>
 
@@ -88,6 +99,7 @@
     © 2026 Belediye Bilgi İşlem Dairesi Başkanlığı — Kayıp Eşya Yönetim Sistemi
 </footer>
 
+<script src="i18n.js"></script>
 <script>
     const API_BASE = "http://localhost:8080/api";
 
@@ -105,10 +117,22 @@
         document.getElementById("eyeOpen").classList.toggle("hidden", show);
         document.getElementById("eyeClosed").classList.toggle("hidden", !show);
         btn.setAttribute("aria-pressed", String(show));
-        btn.setAttribute("aria-label", show ? "Şifreyi gizle" : "Şifreyi göster");
-        btn.title = show ? "Şifreyi gizle" : "Şifreyi göster";
+        updatePasswordToggleLabels();
         input.focus();
     }
+
+    function updatePasswordToggleLabels() {
+        const show = document.getElementById("password").type !== "password";
+        const btn = document.getElementById("togglePassword");
+        btn.setAttribute("aria-label", tl(show ? "Şifreyi gizle" : "Şifreyi göster"));
+        btn.title = tl(show ? "Şifreyi gizle" : "Şifreyi göster");
+    }
+
+    // Dil değiştirildiğinde (i18n.js tarafından çağrılır)
+    window.onLanguageChanged = function () {
+        updatePasswordToggleLabels();
+        document.getElementById("loginError").classList.add("hidden");
+    };
 
     document.getElementById("loginForm").addEventListener("submit", async (e) => {
         e.preventDefault();
@@ -116,7 +140,7 @@
         const btn = document.getElementById("loginBtn");
         errorBox.classList.add("hidden");
         btn.disabled = true;
-        btn.textContent = "Doğrulanıyor...";
+        btn.textContent = tl("Doğrulanıyor...");
 
         const username = document.getElementById("username").value.trim();
         const password = document.getElementById("password").value;
@@ -130,7 +154,7 @@
 
             const data = await res.json();
             if (!res.ok) {
-                throw new Error(data.message || "Kullanıcı adı veya şifre hatalı.");
+                throw new Error(translateServerMessage(data.message || data.error) || tl("Kullanıcı adı veya şifre hatalı."));
             }
 
             localStorage.setItem("jwt_token", data.token);
@@ -141,7 +165,7 @@
             errorBox.classList.remove("hidden");
         } finally {
             btn.disabled = false;
-            btn.textContent = "Giriş Yap";
+            btn.textContent = tl("Giriş Yap");
         }
     });
 </script>
