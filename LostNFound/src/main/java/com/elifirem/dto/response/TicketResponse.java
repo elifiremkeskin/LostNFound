@@ -24,7 +24,8 @@ public record TicketResponse(
         String externalContactInfo,
         Long matchedTicketId,
         LocalDateTime createdAt,
-        LocalDateTime updatedAt
+        LocalDateTime updatedAt,
+        boolean hasImage
 ) {
     public static TicketResponse fromEntity(Ticket ticket) {
         return new TicketResponse(
@@ -44,7 +45,8 @@ public record TicketResponse(
                 ticket.getExternalContactInfo(),
                 ticket.getMatchedTicket() != null ? ticket.getMatchedTicket().getId() : null,
                 ticket.getCreatedAt(),
-                ticket.getUpdatedAt()
+                ticket.getUpdatedAt(),
+                ticket.getImagePath() != null
         );
     }
 }

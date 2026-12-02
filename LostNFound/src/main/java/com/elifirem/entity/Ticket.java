@@ -1,4 +1,5 @@
 package com.elifirem.entity;
+import com.elifirem.entity.enums.ERole;
 import com.elifirem.entity.enums.ETicketStatus;
 import com.elifirem.entity.enums.ETicketType;
 import jakarta.persistence.*;
@@ -54,6 +55,13 @@ public class Ticket extends BaseEntity {
         @Column(name = "external_contact_info", length = 255)
         private String externalContactInfo;
 
+        // Yüklenen görselin (diskte) dosya adı ve içerik türü; görsel zorunlu değildir
+        @Column(name = "image_path", length = 100)
+        private String imagePath;
+
+        @Column(name = "image_content_type", length = 30)
+        private String imageContentType;
+
         // Eşleşen karşı ticket (Örn: LOST kaydı ile FOUND kaydını birbirine bağlar)
         @OneToOne(fetch = FetchType.LAZY)
         @JoinColumn(name = "matched_ticket_id")
@@ -67,7 +75,7 @@ public class Ticket extends BaseEntity {
             }
 
             boolean isOwner = this.createdBy.getId().equals(requester.getId());
-            boolean isWarehouseAdmin = this.warehouse != null && requester.isAdminOfWarehouse(this.warehouse.getId());
+            boolean isWarehouseAdmin = isHandledByWarehouseAdmin(requester);
             boolean isSuperAdmin = requester.isSuperAdmin();
 
             if (!isOwner && !isWarehouseAdmin && !isSuperAdmin) {
@@ -82,5 +90,22 @@ public class Ticket extends BaseEntity {
             }
 
             this.status = newStatus;
+        }
+
+        // Depo yöneticisi yetkisi: kaydın kendi deposunun veya eşleşen karşı kaydın deposunun yöneticisi mi?
+        // (Kayıp ve bulunan kayıt farklı depolara ait olabilir; her iki depo yöneticisi de işlem yapabilir.)
+        // Eşleşmiş çiftte iki kayıt da depo içermiyorsa, hiçbir depo yetkisi ihlal edilmediği için herhangi bir ADMIN işlem yapabilir.
+        public boolean isHandledByWarehouseAdmin(User requester) {
+            if (this.warehouse != null && requester.isAdminOfWarehouse(this.warehouse.getId())) {
+                return true;
+            }
+            if (this.matchedTicket == null) {
+                return false;
+            }
+            Warehouse partnerWarehouse = this.matchedTicket.getWarehouse();
+            if (partnerWarehouse != null && requester.isAdminOfWarehouse(partnerWarehouse.getId())) {
+                return true;
+            }
+            return this.warehouse == null && partnerWarehouse == null && requester.getRole() == ERole.ADMIN;
         }
 }

@@ -1,8 +1,10 @@
 package com.elifirem.service.impl;
 
+import com.elifirem.service.INotificationService;
 import com.elifirem.service.ITicketService;
 import com.elifirem.dto.request.CreateTicketRequest;
 import com.elifirem.dto.request.UpdateTicketStatusRequest;
+import com.elifirem.dto.response.TicketImageData;
 import com.elifirem.dto.response.TicketResponse;
 import com.elifirem.entity.Category;
 import com.elifirem.entity.Ticket;
@@ -17,12 +19,20 @@ import com.elifirem.repository.TicketRepository;
 import com.elifirem.repository.WarehouseRepository;
 import com.elifirem.repository.specification.TicketSpecification;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.io.FileSystemResource;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
@@ -31,6 +41,13 @@ public class TicketService implements ITicketService {
     private final TicketRepository ticketRepository;
     private final CategoryRepository categoryRepository;
     private final WarehouseRepository warehouseRepository;
+    private final INotificationService notificationService;
+
+    // Yüklenen görsellerin saklandığı klasör (application.properties: app.upload-dir)
+    @Value("${app.upload-dir:uploads}")
+    private String uploadDir;
+
+    private static final long MAX_IMAGE_BYTES = 5L * 1024 * 1024;
 
     @Override
     @Transactional
@@ -119,10 +136,8 @@ public class TicketService implements ITicketService {
             throw new BusinessException("Yalnızca OPEN durumundaki kayıtlar eşleştirilebilir.");
         }
 
-        if (currentUser.getRole() == ERole.ADMIN) {
-            if (foundTicket.getWarehouse() == null || !currentUser.isAdminOfWarehouse(foundTicket.getWarehouse().getId())) {
-                throw new BusinessException("Yalnızca kendi deponuzdaki eşyaları eşleştirebilirsiniz.");
-            }
+        if (currentUser.getRole() == ERole.ADMIN && !canAdminMatch(currentUser, lostTicket, foundTicket)) {
+            throw new BusinessException("Eşleştirmek için kayıplardan en az birinin sizin deponuza ait olması gerekir.");
         }
 
         lostTicket.setMatchedTicket(foundTicket);
@@ -132,7 +147,12 @@ public class TicketService implements ITicketService {
         foundTicket.setStatus(ETicketStatus.MATCHED);
 
         ticketRepository.save(foundTicket);
-        return TicketResponse.fromEntity(ticketRepository.save(lostTicket));
+        Ticket savedLost = ticketRepository.save(lostTicket);
+
+        // Her iki ilanın sahibine uygulama içi bildirim gönder
+        notificationService.notifyMatched(savedLost, foundTicket);
+
+        return TicketResponse.fromEntity(savedLost);
     }
 
     @Override
@@ -149,6 +169,11 @@ public class TicketService implements ITicketService {
                 paired.setStatus(ETicketStatus.RESOLVED);
                 ticketRepository.save(paired);
             }
+
+            // Teslim edildi: eşleşmiş iki ilanın sahibine bildirim gönder
+            Ticket lost = ticket.getType() == ETicketType.LOST ? ticket : paired;
+            Ticket found = ticket.getType() == ETicketType.FOUND ? ticket : paired;
+            notificationService.notifyHandedOver(lost, found);
         }
 
         return TicketResponse.fromEntity(ticketRepository.save(ticket));
@@ -160,16 +185,130 @@ public class TicketService implements ITicketService {
         Ticket ticket = ticketRepository.findByIdAndIsDeletedFalse(id)
                 .orElseThrow(() -> new BusinessException("Ticket bulunamadı: " + id));
 
-        // Yetki kontrolü: Sadece ilanı açan kişi veya yöneticiler silebilir
+        // Yetki kontrolü: ilanı açan kişi, ilanın deposunun yöneticisi (ADMIN) veya SUPER_ADMIN silebilir.
+        // Depo yöneticisi başka bir depoya ait (veya deposu olmayan) ilanları silemez.
         boolean isOwner = ticket.getCreatedBy().getId().equals(currentUser.getId());
-        boolean isAdmin = currentUser.getRole() == ERole.ADMIN || currentUser.getRole() == ERole.SUPER_ADMIN;
+        boolean isSuperAdmin = currentUser.isSuperAdmin();
+        boolean isWarehouseAdmin = ticket.getWarehouse() != null
+                && currentUser.isAdminOfWarehouse(ticket.getWarehouse().getId());
 
-        if (!isOwner && !isAdmin) {
+        if (!isOwner && !isWarehouseAdmin && !isSuperAdmin) {
+            if (currentUser.getRole() == ERole.ADMIN) {
+                throw new BusinessException("Yalnızca kendi deponuza ait ilanları silebilirsiniz.");
+            }
             throw new BusinessException("Bu ilanı silme yetkiniz yok.");
         }
 
         ticket.setDeleted(true);
         ticketRepository.save(ticket);
+    }
+
+    @Override
+    @Transactional
+    public TicketResponse uploadTicketImage(Long id, MultipartFile file, User currentUser) {
+        Ticket ticket = ticketRepository.findByIdAndIsDeletedFalse(id)
+                .orElseThrow(() -> new BusinessException("Ticket bulunamadı: " + id));
+
+        // Görseli ilanı açan kişi veya SUPER_ADMIN yükleyebilir
+        boolean isOwner = ticket.getCreatedBy().getId().equals(currentUser.getId());
+        if (!isOwner && !currentUser.isSuperAdmin()) {
+            throw new BusinessException("Bu ilana görsel yükleme yetkiniz yok.");
+        }
+
+        if (file == null || file.isEmpty()) {
+            throw new BusinessException("Lütfen bir görsel seçin.");
+        }
+        if (file.getSize() > MAX_IMAGE_BYTES) {
+            throw new BusinessException("Görsel en fazla 5 MB olabilir.");
+        }
+
+        byte[] bytes;
+        try {
+            bytes = file.getBytes();
+        } catch (IOException e) {
+            throw new BusinessException("Görsel okunamadı, lütfen tekrar deneyin.");
+        }
+
+        // Dosya adına/uzantısına değil, dosyanın gerçek içeriğine (başlık baytlarına) güveniriz
+        String[] type = detectImageType(bytes); // {contentType, uzantı}
+        if (type == null) {
+            throw new BusinessException("Yalnızca JPEG, PNG, GIF veya WEBP görseller yüklenebilir.");
+        }
+
+        // Kullanıcının dosya adı kullanılmaz; rastgele ad üretilir (path traversal riskini ortadan kaldırır)
+        String fileName = UUID.randomUUID() + type[1];
+        try {
+            Path dir = Paths.get(uploadDir).toAbsolutePath().normalize();
+            Files.createDirectories(dir);
+            Files.write(dir.resolve(fileName), bytes);
+        } catch (IOException e) {
+            throw new BusinessException("Görsel kaydedilemedi, lütfen tekrar deneyin.");
+        }
+
+        String oldFile = ticket.getImagePath();
+        ticket.setImagePath(fileName);
+        ticket.setImageContentType(type[0]);
+        TicketResponse response = TicketResponse.fromEntity(ticketRepository.save(ticket));
+
+        // Önceki görsel varsa diskten temizle
+        if (oldFile != null) {
+            try {
+                Files.deleteIfExists(Paths.get(uploadDir).toAbsolutePath().normalize().resolve(oldFile));
+            } catch (IOException ignored) {
+                // eski dosya silinemese de yükleme başarılıdır
+            }
+        }
+        return response;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public TicketImageData getTicketImage(Long id) {
+        Ticket ticket = ticketRepository.findByIdAndIsDeletedFalse(id)
+                .orElseThrow(() -> new BusinessException("Ticket bulunamadı: " + id));
+        if (ticket.getImagePath() == null) {
+            throw new BusinessException("Bu ilanın görseli yok.");
+        }
+
+        Path dir = Paths.get(uploadDir).toAbsolutePath().normalize();
+        Path file = dir.resolve(ticket.getImagePath()).normalize();
+        if (!file.startsWith(dir) || !Files.isRegularFile(file)) {
+            throw new BusinessException("Görsel dosyası bulunamadı.");
+        }
+        return new TicketImageData(new FileSystemResource(file), ticket.getImageContentType());
+    }
+
+    // Başlık baytlarına göre görsel türünü belirler; desteklenmiyorsa null döner
+    private String[] detectImageType(byte[] b) {
+        if (b.length >= 3 && (b[0] & 0xFF) == 0xFF && (b[1] & 0xFF) == 0xD8 && (b[2] & 0xFF) == 0xFF) {
+            return new String[]{"image/jpeg", ".jpg"};
+        }
+        if (b.length >= 8 && (b[0] & 0xFF) == 0x89 && b[1] == 'P' && b[2] == 'N' && b[3] == 'G'
+                && b[4] == 0x0D && b[5] == 0x0A && b[6] == 0x1A && b[7] == 0x0A) {
+            return new String[]{"image/png", ".png"};
+        }
+        if (b.length >= 6 && b[0] == 'G' && b[1] == 'I' && b[2] == 'F' && b[3] == '8'
+                && (b[4] == '7' || b[4] == '9') && b[5] == 'a') {
+            return new String[]{"image/gif", ".gif"};
+        }
+        if (b.length >= 12 && b[0] == 'R' && b[1] == 'I' && b[2] == 'F' && b[3] == 'F'
+                && b[8] == 'W' && b[9] == 'E' && b[10] == 'B' && b[11] == 'P') {
+            return new String[]{"image/webp", ".webp"};
+        }
+        return null;
+    }
+
+    // ADMIN eşleştirme yetkisi: kayıp veya bulunan kaydın deposunun yöneticisi olmalı.
+    // İki kayıt da depo içermiyorsa ihlal edilecek bir depo yetkisi yoktur; herhangi bir ADMIN eşleştirebilir.
+    private boolean canAdminMatch(User admin, Ticket lostTicket, Ticket foundTicket) {
+        Warehouse lostWh = lostTicket.getWarehouse();
+        Warehouse foundWh = foundTicket.getWarehouse();
+
+        if (lostWh == null && foundWh == null) {
+            return true;
+        }
+        return (lostWh != null && admin.isAdminOfWarehouse(lostWh.getId()))
+                || (foundWh != null && admin.isAdminOfWarehouse(foundWh.getId()));
     }
 
     private Warehouse resolveWarehouse(Long requestedWarehouseId, User currentUser) {

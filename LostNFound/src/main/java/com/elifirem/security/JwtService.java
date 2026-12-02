@@ -28,6 +28,7 @@ public class JwtService {
     public String generateToken(User user) {
         return Jwts.builder()
                 .subject(user.getUsername())
+                .claim("uid", user.getId())
                 .claim("role", user.getRole().name())
                 .issuedAt(new Date())
                 .expiration(new Date(System.currentTimeMillis() + jwtExpiration))
@@ -42,6 +43,14 @@ public class JwtService {
     public boolean isTokenValid(String token, String username) {
         final String extractedUsername = extractUsername(token);
         return extractedUsername.equals(username) && !isTokenExpired(token);
+    }
+
+    // Token belirli bir kullanıcı kimliği içeriyorsa, yüklenen hesapla aynı olmalıdır.
+    // Böylece silinmiş bir kullanıcının (aynı kullanıcı adıyla yeniden açılmış) yeni hesabı kullanması engellenir.
+    // "uid" claim'i olmayan eski tokenlar süreleri dolana kadar (en fazla 24 saat) kabul edilir.
+    public boolean matchesUserId(String token, Long userId) {
+        Object uid = extractAllClaims(token).get("uid");
+        return !(uid instanceof Number) || ((Number) uid).longValue() == userId;
     }
 
     private boolean isTokenExpired(String token) {

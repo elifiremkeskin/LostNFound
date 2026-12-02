@@ -77,6 +77,10 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
 
     await loadInitialDropdowns();
+    // Bildirim sayacı: açılışta ve her 30 saniyede bir yenilenir
+    refreshNotificationCount();
+    setInterval(refreshNotificationCount, 30000);
+
     // ADMIN ve SUPER_ADMIN genel bakış ekranıyla açılır, diğerleri kayıt listesiyle
     switchSection(currentUser.role === "USER" ? "tickets-list" : "dashboard");
 });
@@ -120,6 +124,94 @@ function switchSection(sectionKey) {
     if (sectionKey === "categories-manage") loadCategoriesTable();
     if (sectionKey === "profile") loadProfile();
 }
+
+// --- Bildirimler ---
+const NOTIF_STYLES = {
+    MATCH_LOST: ["bg-pink-100 text-pink-700", "Eşleşme"],
+    MATCH_FOUND: ["bg-sky-100 text-sky-800", "Eşleşme"],
+    HANDOVER_LOST: ["bg-emerald-100 text-emerald-800", "Teslim"],
+    HANDOVER_FOUND: ["bg-emerald-100 text-emerald-800", "Teslim"]
+};
+
+function setNotificationBadge(count) {
+    const badge = document.getElementById("notifBadge");
+    badge.textContent = count > 99 ? "99+" : count;
+    badge.classList.toggle("hidden", !count);
+}
+
+async function refreshNotificationCount() {
+    try {
+        const res = await apiFetch("/notifications/unread-count");
+        setNotificationBadge(res.count);
+    } catch (err) {
+        // sayaç sessizce yenilenir; hata kullanıcıya gösterilmez
+    }
+}
+
+function formatNotifTime(value) {
+    return value ? new Date(value).toLocaleString("tr-TR", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
+}
+
+async function loadNotifications() {
+    const list = document.getElementById("notifList");
+    try {
+        const items = await apiFetch("/notifications");
+        list.innerHTML = items.map(n => {
+            const [cls, label] = NOTIF_STYLES[n.type] || ["bg-slate-100 text-slate-700", "Bildirim"];
+            return `
+                <button type="button" onclick="markNotificationRead(${n.id})"
+                        class="w-full text-left px-4 py-3.5 hover:bg-slate-50 transition flex gap-3 ${n.read ? "" : "bg-sky-50/60"}">
+                    <span class="mt-1.5 w-2 h-2 rounded-full shrink-0 ${n.read ? "bg-transparent" : "bg-pink-500"}"></span>
+                    <span class="min-w-0 flex-1">
+                        <span class="flex items-center justify-between gap-2">
+                            <span class="px-2 py-0.5 text-[10px] font-semibold rounded-full ${cls}">${label}</span>
+                            <span class="text-[11px] text-slate-400 shrink-0">${escapeHtml(formatNotifTime(n.createdAt))}</span>
+                        </span>
+                        <span class="block text-sm font-semibold text-slate-800 mt-1">${escapeHtml(n.title)}</span>
+                        <span class="block text-xs text-slate-600 mt-0.5">${escapeHtml(n.message)}</span>
+                    </span>
+                </button>`;
+        }).join("") || `<div class="py-10 text-center text-sm text-slate-400">Henüz bildiriminiz yok.</div>`;
+    } catch (err) {
+        list.innerHTML = `<div class="py-8 text-center text-sm text-red-600">${escapeHtml(err.message)}</div>`;
+    }
+}
+
+function toggleNotifications() {
+    const panel = document.getElementById("notifPanel");
+    const opening = panel.classList.contains("hidden");
+    panel.classList.toggle("hidden");
+    if (opening) loadNotifications();
+}
+
+async function markNotificationRead(id) {
+    try {
+        await apiFetch(`/notifications/${id}/read`, { method: "PATCH" });
+        await loadNotifications();
+        refreshNotificationCount();
+    } catch (err) {
+        showToast(err.message, true);
+    }
+}
+
+async function markAllNotificationsRead() {
+    try {
+        await apiFetch("/notifications/read-all", { method: "PATCH" });
+        await loadNotifications();
+        setNotificationBadge(0);
+    } catch (err) {
+        showToast(err.message, true);
+    }
+}
+
+// Panelin dışına tıklayınca veya Escape ile kapat
+document.addEventListener("click", (e) => {
+    const wrap = document.getElementById("notifWrap");
+    if (wrap && !wrap.contains(e.target)) document.getElementById("notifPanel").classList.add("hidden");
+});
+document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") document.getElementById("notifPanel").classList.add("hidden");
+});
 
 // --- Profilim ---
 function openProfile() {
@@ -343,8 +435,25 @@ function openTicketModal(id) {
     setText("ticketViewMatched", t.matchedTicketId ? "#" + t.matchedTicketId : null);
     setText("ticketViewCreatedAt", fmtDateTime(t.createdAt));
 
+    // Görsel varsa gösterilir (updatedAt, görsel değiştiğinde tarayıcı önbelleğini atlamak için eklenir)
+    const imgWrap = document.getElementById("ticketViewImageWrap");
+    const img = document.getElementById("ticketViewImage");
+    if (t.hasImage) {
+        img.src = `${API_BASE}/tickets/${t.id}/image?v=${encodeURIComponent(t.updatedAt || "")}`;
+        imgWrap.classList.remove("hidden");
+    } else {
+        img.removeAttribute("src");
+        imgWrap.classList.add("hidden");
+    }
+
     // Teslim Et yalnızca MATCHED durumunda gösterilir; kimin yapabileceğine backend karar verir
     document.getElementById("ticketResolveBtn").classList.toggle("hidden", t.status !== "MATCHED");
+
+    // Silme yetkisi olmayan kullanıcı için buton devre dışı bırakılır (asıl kontrol backend'de yapılır)
+    const deleteBtn = document.getElementById("ticketDeleteBtn");
+    const allowed = canDeleteTicket(t);
+    deleteBtn.disabled = !allowed;
+    deleteBtn.title = allowed ? "" : "Bu ilanı silme yetkiniz yok";
     document.getElementById("ticketModal").classList.remove("hidden");
 }
 
@@ -359,8 +468,16 @@ function showTicketModalError(message) {
     box.classList.remove("hidden");
 }
 
+// Arayüz ipucu: backend'deki silme kuralını yansıtır (ilan sahibi, ilanın deposunun ADMIN'i veya SUPER_ADMIN).
+// Güvenlik kararı yine backend'dedir; bu kontrol yalnızca yetkisiz butonu pasif göstermek içindir.
+function canDeleteTicket(t) {
+    if (currentUser.role === "SUPER_ADMIN") return true;
+    if (t.createdById === currentUser.userId) return true;
+    return currentUser.role === "ADMIN" && t.warehouseId != null && t.warehouseId === currentUser.warehouseId;
+}
+
 async function modalDeleteTicket() {
-    if (!modalTicketId || !confirm("Bu ilanı silmek istediğinize emin misiniz?")) return;
+    if (!modalTicketId || !canDeleteTicket(ticketsCache[modalTicketId] || {}) || !confirm("Bu ilanı silmek istediğinize emin misiniz?")) return;
     try {
         await apiFetch(`/tickets/${modalTicketId}`, { method: "DELETE" });
         closeTicketModal();
@@ -489,16 +606,86 @@ document.getElementById("createTicketForm").addEventListener("submit", async (e)
         externalContactInfo: document.getElementById("ticketExternalContact").value || null
     };
 
+    const imageFile = document.getElementById("ticketImageInput").files[0] || null;
+
     try {
-        await apiFetch("/tickets", { method: "POST", body: JSON.stringify(body) });
+        const created = await apiFetch("/tickets", { method: "POST", body: JSON.stringify(body) });
+
+        // Görsel seçildiyse ilan oluşturulduktan sonra ayrı bir istekle yüklenir
+        let imageError = null;
+        if (imageFile) {
+            try {
+                await uploadTicketImage(created.id, imageFile);
+            } catch (err) {
+                imageError = err.message;
+            }
+        }
+
         e.target.reset();
+        clearImagePreview();
         applyDefaultWarehouse(); // reset() depo seçimini sıfırladığı için ADMIN'in deposunu tekrar seç
-        showToast("İlan başarıyla oluşturuldu.");
+        if (imageError) {
+            showToast(`İlan oluşturuldu ancak görsel yüklenemedi: ${imageError}`, true);
+        } else {
+            showToast("İlan başarıyla oluşturuldu.");
+        }
         switchSection("tickets-list");
     } catch (err) {
         showToast(err.message, true);
     }
 });
+
+// --- Görsel yükleme ---
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+const ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/gif", "image/webp"];
+
+function clearImagePreview() {
+    const preview = document.getElementById("ticketImagePreview");
+    if (preview.src.startsWith("blob:")) URL.revokeObjectURL(preview.src);
+    preview.removeAttribute("src");
+    preview.classList.add("hidden");
+}
+
+document.getElementById("ticketImageInput").addEventListener("change", (e) => {
+    const file = e.target.files[0];
+    clearImagePreview();
+    if (!file) return;
+
+    // Hızlı geri bildirim için istemci tarafı kontrol; asıl doğrulama backend'dedir
+    if (!ALLOWED_IMAGE_TYPES.includes(file.type)) {
+        showToast("Yalnızca JPEG, PNG, GIF veya WEBP görseller yüklenebilir.", true);
+        e.target.value = "";
+        return;
+    }
+    if (file.size > MAX_IMAGE_BYTES) {
+        showToast("Görsel en fazla 5 MB olabilir.", true);
+        e.target.value = "";
+        return;
+    }
+    const preview = document.getElementById("ticketImagePreview");
+    preview.src = URL.createObjectURL(file);
+    preview.classList.remove("hidden");
+});
+
+// apiFetch JSON gönderdiği için çok parçalı (multipart) yükleme ayrı yapılır; Content-Type tarayıcıya bırakılır
+async function uploadTicketImage(ticketId, file) {
+    const formData = new FormData();
+    formData.append("file", file);
+
+    const response = await fetch(`${API_BASE}/tickets/${ticketId}/image`, {
+        method: "POST",
+        headers: { "Authorization": `Bearer ${token}` },
+        body: formData
+    });
+
+    if (response.status === 401) { logout(); return; }
+    if (response.status === 403) throw new Error("Bu işlem için yetkiniz bulunmuyor.");
+    if (!response.ok) {
+        let message = "Görsel yüklenemedi.";
+        try { message = (await response.json()).error || message; } catch (ignored) { /* gövde JSON değil */ }
+        throw new Error(message);
+    }
+}
 
 // 3. BENİM İLANLARIM
 async function loadMyTickets() {

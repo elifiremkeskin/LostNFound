@@ -51,6 +51,11 @@ public class UserService implements IUserService {
                 }
                 assignedWarehouse = warehouseRepository.findByIdAndIsDeletedFalse(request.warehouseId())
                         .orElseThrow(() -> new BusinessException("Seçilen depo bulunamadı: " + request.warehouseId()));
+
+                // Bir depoda en fazla bir aktif ADMIN olabilir
+                if (userRepository.existsByWarehouseIdAndRoleAndIsDeletedFalse(assignedWarehouse.getId(), ERole.ADMIN)) {
+                    throw new BusinessException("Seçilen depoya zaten bir yönetici (ADMIN) atanmış: " + assignedWarehouse.getName());
+                }
             }
         }
 
@@ -106,7 +111,10 @@ public class UserService implements IUserService {
             Warehouse warehouse = warehouseRepository.findByIdAndIsDeletedFalse(request.warehouseId())
                     .orElseThrow(() -> new BusinessException("Seçilen depo bulunamadı: " + request.warehouseId()));
 
-            if (userRepository.existsByWarehouseIdAndRoleAndIsDeletedFalseAndIdNot(
+            // Depo değişmiyorsa kontrol gerekmez (yalnızca ad/şifre düzenleniyor olabilir)
+            boolean warehouseChanged = target.getWarehouse() == null
+                    || !target.getWarehouse().getId().equals(warehouse.getId());
+            if (warehouseChanged && userRepository.existsByWarehouseIdAndRoleAndIsDeletedFalseAndIdNot(
                     warehouse.getId(), ERole.ADMIN, target.getId())) {
                 throw new BusinessException("Seçilen depoya zaten başka bir yönetici (ADMIN) atanmış: " + warehouse.getName());
             }
@@ -157,7 +165,21 @@ public class UserService implements IUserService {
             throw new BusinessException("Yalnızca standart (USER) kullanıcıları silebilirsiniz.");
         }
 
+        // Silinen kullanıcının adı serbest bırakılır: DB'deki unique kısıt silinmiş kayıtları da kapsadığı için
+        // aynı kullanıcı adıyla yeni hesap açılabilmesi adına eski kaydın adı benzersiz bir ekle değiştirilir.
+        targetUser.setUsername(releasedUsername(targetUser));
         targetUser.setDeleted(true);
         userRepository.save(targetUser);
+    }
+
+    // Örn: "ahmet" -> "ahmet~del7" (kolon uzunluğu 50 karakterle sınırlı olduğundan gerekirse ad kısaltılır)
+    private String releasedUsername(User user) {
+        String suffix = "~del" + user.getId();
+        String base = user.getUsername();
+        int maxBaseLength = 50 - suffix.length();
+        if (base.length() > maxBaseLength) {
+            base = base.substring(0, maxBaseLength);
+        }
+        return base + suffix;
     }
 }

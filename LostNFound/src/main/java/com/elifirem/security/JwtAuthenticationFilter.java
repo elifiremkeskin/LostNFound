@@ -45,7 +45,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             if (username != null && SecurityContextHolder.getContext().getAuthentication() == null) {
                 User user = userRepository.findByUsernameWithWarehouse(username).orElse(null);
 
-                if (user != null && jwtService.isTokenValid(jwt, user.getUsername())) {
+                if (user != null && jwtService.isTokenValid(jwt, user.getUsername()) && jwtService.matchesUserId(jwt, user.getId())) {
                     var authority = new SimpleGrantedAuthority("ROLE_" + user.getRole().name());
                     var authToken = new UsernamePasswordAuthenticationToken(
                             user, // Principal olarak doğrudan kendi User entity'mizi koyuyoruz!

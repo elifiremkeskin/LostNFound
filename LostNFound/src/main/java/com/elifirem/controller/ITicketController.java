@@ -3,10 +3,12 @@ package com.elifirem.controller;
 import com.elifirem.dto.request.CreateTicketRequest;
 import com.elifirem.dto.request.UpdateTicketStatusRequest;
 import com.elifirem.dto.response.TicketResponse;
+import org.springframework.core.io.Resource;
 import com.elifirem.entity.User;
 import com.elifirem.entity.enums.ETicketStatus;
 import com.elifirem.entity.enums.ETicketType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -14,6 +16,8 @@ import java.util.List;
 public interface ITicketController {
     ResponseEntity<TicketResponse> createTicket(CreateTicketRequest request, User currentUser);
     ResponseEntity<TicketResponse> getTicketById(Long id);
+    ResponseEntity<TicketResponse> uploadTicketImage(Long id, MultipartFile file, User currentUser);
+    ResponseEntity<Resource> getTicketImage(Long id);
     ResponseEntity<List<TicketResponse>> filterTickets(
             Long categoryId,
             Long warehouseId,

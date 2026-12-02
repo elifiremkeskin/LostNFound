@@ -135,9 +135,26 @@
             <h2 id="pageTitle" class="text-xl font-bold text-slate-900 truncate">Tüm Kayıtlar & Arama</h2>
             <p id="pageSubtitle" class="text-sm text-slate-500 truncate">Sistemdeki tüm kayıp ve bulunan eşya kayıtları</p>
         </div>
-        <div class="hidden md:flex items-center gap-3 shrink-0">
-            <span id="todayChip" class="text-xs font-medium text-blue-900 bg-sky-100 px-3 py-1.5 rounded-full"></span>
-            <span class="text-xs font-semibold text-pink-700 bg-pink-100 px-3 py-1.5 rounded-full">Belediye Emanet</span>
+        <div class="flex items-center gap-3 shrink-0">
+            <!-- Bildirimler -->
+            <div class="relative" id="notifWrap">
+                <button type="button" id="notifBtn" onclick="toggleNotifications()" title="Bildirimler" aria-label="Bildirimler"
+                        class="relative w-10 h-10 rounded-full bg-slate-100 hover:bg-sky-100 text-blue-900 flex items-center justify-center transition">
+                    <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>
+                    <span id="notifBadge" class="hidden absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-pink-500 text-white text-[10px] font-bold flex items-center justify-center">0</span>
+                </button>
+                <div id="notifPanel" class="hidden absolute right-0 mt-2 w-[380px] max-w-[90vw] bg-white rounded-2xl shadow-xl border border-slate-200 overflow-hidden z-50">
+                    <div class="px-4 py-3 border-b border-slate-100 flex items-center justify-between bg-slate-50">
+                        <h4 class="font-bold text-slate-800 text-sm">Bildirimler</h4>
+                        <button type="button" onclick="markAllNotificationsRead()" class="text-xs font-semibold text-blue-800 hover:underline">Tümünü okundu yap</button>
+                    </div>
+                    <div id="notifList" class="max-h-96 overflow-y-auto divide-y divide-slate-100"></div>
+                </div>
+            </div>
+            <div class="hidden md:flex items-center gap-3">
+                <span id="todayChip" class="text-xs font-medium text-blue-900 bg-sky-100 px-3 py-1.5 rounded-full"></span>
+                <span class="text-xs font-semibold text-pink-700 bg-pink-100 px-3 py-1.5 rounded-full">Belediye Emanet</span>
+            </div>
         </div>
     </header>
 
@@ -357,6 +374,14 @@
                         <select id="ticketWarehouse" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
                             <option value="">Depo Seçilmedi</option>
                         </select>
+                    </div>
+
+                    <div>
+                        <label for="ticketImageInput" class="block text-xs font-semibold text-slate-600 mb-1">Eşya Görseli (Opsiyonel)</label>
+                        <input type="file" id="ticketImageInput" accept="image/jpeg,image/png,image/gif,image/webp"
+                               class="w-full text-sm text-slate-600 file:mr-3 file:py-2 file:px-4 file:rounded-lg file:border-0 file:bg-sky-100 file:text-blue-900 file:font-semibold hover:file:bg-sky-200 file:cursor-pointer">
+                        <p class="text-xs text-slate-400 mt-1">JPEG, PNG, GIF veya WEBP · en fazla 5 MB</p>
+                        <img id="ticketImagePreview" class="hidden mt-3 max-h-40 rounded-lg border border-slate-200 object-cover" alt="Görsel önizleme">
                     </div>
 
                     <!-- Sadece ADMIN ve SUPER_ADMIN için render edilir -->
@@ -612,6 +637,10 @@
         </div>
         <div class="p-6 space-y-4 overflow-y-auto">
             <div id="ticketModalError" class="hidden bg-red-50 border-l-4 border-red-600 text-red-700 p-3 text-sm rounded"></div>
+            <div id="ticketViewImageWrap" class="hidden">
+                <img id="ticketViewImage" alt="Eşya görseli" onerror="document.getElementById('ticketViewImageWrap').classList.add('hidden')"
+                     class="w-full max-h-72 object-contain rounded-xl border border-slate-200 bg-slate-50">
+            </div>
             <dl class="text-sm space-y-2">
                 <div class="flex justify-between gap-4"><dt class="text-slate-500">Kayıt No</dt><dd id="ticketViewId" class="font-mono text-slate-800"></dd></div>
                 <div class="flex justify-between gap-4"><dt class="text-slate-500">Tür</dt><dd id="ticketViewType" class="font-semibold text-slate-800"></dd></div>
@@ -631,7 +660,7 @@
             </div>
             <div class="flex justify-end gap-2 pt-2">
                 <button type="button" onclick="closeTicketModal()" class="bg-slate-200 hover:bg-slate-300 text-slate-700 font-medium py-2 px-4 rounded-lg text-sm transition">Kapat</button>
-                <button type="button" onclick="modalDeleteTicket()" class="bg-red-600 hover:bg-red-700 text-white font-semibold py-2 px-4 rounded-lg text-sm transition">Sil</button>
+                <button type="button" id="ticketDeleteBtn" onclick="modalDeleteTicket()" class="bg-red-600 hover:bg-red-700 text-white font-semibold py-2 px-4 rounded-lg text-sm transition disabled:bg-slate-300 disabled:text-slate-500 disabled:cursor-not-allowed disabled:hover:bg-slate-300">Sil</button>
                 <button type="button" id="ticketResolveBtn" onclick="modalResolveTicket()" class="hidden bg-emerald-700 hover:bg-emerald-600 text-white font-semibold py-2 px-4 rounded-lg text-sm transition">Teslim Et</button>
             </div>
         </div>
