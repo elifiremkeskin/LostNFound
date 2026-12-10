@@ -193,10 +193,16 @@ public class TicketService implements ITicketService {
             throw new BusinessException("Eşleştirmek için kayıplardan en az birinin sizin deponuza ait olması gerekir.");
         }
 
+        // Eşleştirmeyi yapan ADMIN'in deposu saklanır (SUPER_ADMIN eşleştirdiyse null).
+        // İki kayıtta da depo belirtilmemişse teslim yetkisi bu deponun yöneticisine aittir.
+        Warehouse matcherWarehouse = currentUser.getRole() == ERole.ADMIN ? currentUser.getWarehouse() : null;
+
         lostTicket.setMatchedTicket(foundTicket);
+        lostTicket.setMatchedByWarehouse(matcherWarehouse);
         lostTicket.setStatus(ETicketStatus.MATCHED);
 
         foundTicket.setMatchedTicket(lostTicket);
+        foundTicket.setMatchedByWarehouse(matcherWarehouse);
         foundTicket.setStatus(ETicketStatus.MATCHED);
 
         ticketRepository.save(foundTicket);
@@ -218,7 +224,7 @@ public class TicketService implements ITicketService {
 
         if (request.status() == ETicketStatus.RESOLVED && ticket.getMatchedTicket() != null) {
             Ticket paired = ticket.getMatchedTicket();
-            if (paired.getStatus() != ETicketStatus.RESOLVED) {
+            if (paired.getStatus() != ETicketStatus.RESOLVED && paired.getStatus() != ETicketStatus.CLOSED) {
                 paired.setStatus(ETicketStatus.RESOLVED);
                 ticketRepository.save(paired);
             }
@@ -229,7 +235,27 @@ public class TicketService implements ITicketService {
             notificationService.notifyHandedOver(lost, found);
         }
 
+        // İptal edilen kayıt eşleşmişse: karşı taraftaki kayıt tekrar OPEN olur ve yeniden eşleştirilebilir
+        if (request.status() == ETicketStatus.CLOSED) {
+            releaseMatchedPartner(ticket);
+        }
+
         return TicketResponse.fromEntity(ticketRepository.save(ticket));
+    }
+
+    // İptal edilen kaydın eşleşmesini çözer; karşı kayıt MATCHED ise tekrar OPEN yapılır.
+    private void releaseMatchedPartner(Ticket cancelled) {
+        Ticket partner = cancelled.getMatchedTicket();
+        if (partner == null || partner.getStatus() != ETicketStatus.MATCHED) {
+            return;
+        }
+        partner.setStatus(ETicketStatus.OPEN);
+        partner.setMatchedTicket(null);
+        partner.setMatchedByWarehouse(null);
+        ticketRepository.save(partner);
+
+        cancelled.setMatchedTicket(null);
+        cancelled.setMatchedByWarehouse(null);
     }
 
     @Override

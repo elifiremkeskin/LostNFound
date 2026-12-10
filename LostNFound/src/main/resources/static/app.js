@@ -513,8 +513,12 @@ function openTicketModal(id) {
         imgWrap.classList.add("hidden");
     }
 
-    // Teslim Et yalnızca MATCHED durumunda gösterilir; kimin yapabileceğine backend karar verir
-    document.getElementById("ticketResolveBtn").classList.toggle("hidden", t.status !== "MATCHED");
+    // Teslim Et: yalnızca MATCHED durumunda ve yalnızca teslimden sorumlu depo yöneticisine / SUPER_ADMIN'e gösterilir (USER'a gösterilmez).
+    // Asıl yetki kontrolü backend'dedir.
+    document.getElementById("ticketResolveBtn").classList.toggle("hidden", !canResolveTicket(t));
+
+    // İptal Et: kayıt silinmez, durumu CLOSED olur (asıl yetki kontrolü backend'de yapılır)
+    document.getElementById("ticketCancelBtn").classList.toggle("hidden", !canCancelTicket(t));
 
     // Düzenle yalnızca kendi ilanı ve OPEN durumunda gösterilir (asıl kontrol backend'de yapılır)
     document.getElementById("ticketEditBtn").classList.toggle("hidden", !canEditTicket(t));
@@ -544,6 +548,23 @@ function canDeleteTicket(t) {
     if (currentUser.role === "SUPER_ADMIN") return true;
     if (t.createdById === currentUser.userId) return true;
     return currentUser.role === "ADMIN" && t.warehouseId != null && t.warehouseId === currentUser.warehouseId;
+}
+
+// Arayüz ipucu: backend'deki teslim kuralını yansıtır. Teslimden sorumlu depo (handoverWarehouseId) backend'den gelir:
+// FOUND kaydının deposu, yoksa LOST kaydının deposu, yoksa eşleştirmeyi yapan yöneticinin deposu.
+function canResolveTicket(t) {
+    if (t.status !== "MATCHED") return false;
+    if (currentUser.role === "SUPER_ADMIN") return true;
+    return currentUser.role === "ADMIN" && t.handoverWarehouseId != null && t.handoverWarehouseId === currentUser.warehouseId;
+}
+
+// Arayüz ipucu: backend'deki iptal kuralını yansıtır. SUPER_ADMIN, ilan sahibi veya ADMIN
+// (yalnızca kendi deposuna bağlı ya da hiçbir depoya bağlı olmayan ilanlar için) OPEN/MATCHED kaydı iptal edebilir.
+function canCancelTicket(t) {
+    if (t.status !== "OPEN" && t.status !== "MATCHED") return false;
+    if (currentUser.role === "SUPER_ADMIN") return true;
+    if (t.createdById === currentUser.userId) return true;
+    return currentUser.role === "ADMIN" && (t.warehouseId == null || t.warehouseId === currentUser.warehouseId);
 }
 
 // --- İlan düzenleme (mevcut detay penceresinin düzenleme modu) ---
@@ -631,8 +652,31 @@ async function modalDeleteTicket() {
     }
 }
 
+async function modalCancelTicket() {
+    const t = ticketsCache[modalTicketId];
+    if (!t || !canCancelTicket(t)) return;
+
+    let message = tl("Bu ilanı iptal etmek istediğinize emin misiniz? İlan silinmez, durumu Kapatıldı (CLOSED) olur ve görüntülenmeye devam eder.");
+    if (t.status === "MATCHED") {
+        message += " " + tl("Eşleşmiş bir ilan olduğu için karşı taraftaki ilan tekrar OPEN durumuna döner.");
+    }
+    if (!confirm(message)) return;
+
+    try {
+        await apiFetch(`/tickets/${modalTicketId}/status`, {
+            method: "PATCH",
+            body: JSON.stringify({ status: "CLOSED" })
+        });
+        closeTicketModal();
+        showToast(tl("İlan iptal edildi."));
+        refreshAfterTicketChange();
+    } catch (err) {
+        showTicketModalError(err.message);
+    }
+}
+
 async function modalResolveTicket() {
-    if (!modalTicketId) return;
+    if (!modalTicketId || !canResolveTicket(ticketsCache[modalTicketId] || {})) return;
     try {
         await apiFetch(`/tickets/${modalTicketId}/status`, {
             method: "PATCH",

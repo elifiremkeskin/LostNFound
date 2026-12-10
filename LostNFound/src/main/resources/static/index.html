@@ -279,6 +279,7 @@
                             <option value="OPEN">Açık (OPEN)</option>
                             <option value="MATCHED">Eşleşti (MATCHED)</option>
                             <option value="RESOLVED">Teslim Edildi (RESOLVED)</option>
+                            <option value="CLOSED">İptal Edildi (CLOSED)</option>
                         </select>
                     </div>
                     <div>
@@ -693,6 +694,7 @@
                 <button type="button" onclick="closeTicketModal()" class="bg-slate-200 hover:bg-slate-300 text-slate-700 font-medium py-2 px-4 rounded-lg text-sm transition">Kapat</button>
                 <button type="button" id="ticketEditBtn" onclick="startTicketEdit()" class="hidden bg-blue-900 hover:bg-blue-800 text-white font-semibold py-2 px-4 rounded-lg text-sm transition">Düzenle</button>
                 <button type="button" id="ticketDeleteBtn" onclick="modalDeleteTicket()" class="bg-red-600 hover:bg-red-700 text-white font-semibold py-2 px-4 rounded-lg text-sm transition disabled:bg-slate-300 disabled:text-slate-500 disabled:cursor-not-allowed disabled:hover:bg-slate-300">Sil</button>
+                <button type="button" id="ticketCancelBtn" onclick="modalCancelTicket()" class="hidden bg-amber-500 hover:bg-amber-600 text-white font-semibold py-2 px-4 rounded-lg text-sm transition">İptal Et</button>
                 <button type="button" id="ticketResolveBtn" onclick="modalResolveTicket()" class="hidden bg-emerald-700 hover:bg-emerald-600 text-white font-semibold py-2 px-4 rounded-lg text-sm transition">Teslim Et</button>
             </div>
             </div>

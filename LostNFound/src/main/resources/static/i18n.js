@@ -162,6 +162,13 @@
         "Teslim Edildi": "Delivered",
         "İptal / Kapatıldı": "Cancelled / Closed",
         "Kapatıldı": "Closed",
+        "İptal Edildi (CLOSED)": "Cancelled (CLOSED)",
+        "İptal Et": "Cancel Listing",
+        "Bu ilanı iptal etmek istediğinize emin misiniz? İlan silinmez, durumu Kapatıldı (CLOSED) olur ve görüntülenmeye devam eder.":
+            "Are you sure you want to cancel this listing? It will not be deleted; its status will become Closed (CLOSED) and it will remain visible.",
+        "Eşleşmiş bir ilan olduğu için karşı taraftaki ilan tekrar OPEN durumuna döner.":
+            "Because this listing is matched, the other listing returns to OPEN status.",
+        "İlan iptal edildi.": "Listing cancelled.",
 
         // ---------- Yeni ilan ----------
         "Kayıp veya Bulunan Eşya Bildirimi": "Lost or Found Item Report",
@@ -361,8 +368,11 @@
         [/^Görsel dosyası bulunamadı\.$/, "Image file not found."],
         [/^Tamamlanmış veya kapatılmış bir kaydın durumu değiştirilemez\.$/, "The status of a completed or closed record cannot be changed."],
         [/^Bu kaydın durumunu güncelleme yetkiniz yok\.$/, "You are not authorized to update the status of this record."],
-        [/^Kullanıcılar yalnızca eşyayı bulduklarını\/teslim ettiklerini \(RESOLVED\) veya iptal ettiklerini \(CLOSED\) işaretleyebilir\.$/,
-            "Users can only mark an item as found/handed over (RESOLVED) or cancelled (CLOSED)."],
+        [/^Eşyayı teslim edildi olarak yalnızca ilgili depo yöneticisi veya SUPER_ADMIN işaretleyebilir\.$/,
+            "Only the responsible warehouse manager or SUPER_ADMIN can mark the item as delivered."],
+        [/^Yalnızca kendi deponuza ait veya deposu belirtilmemiş ilanları iptal edebilirsiniz\.$/,
+            "You can only cancel listings that belong to your own warehouse or have no warehouse specified."],
+        [/^Bu ilanı iptal etme yetkiniz yok\.$/, "You are not authorized to cancel this listing."],
 
         // Kullanıcı
         [/^Kullanıcı ekleme yetkiniz yok\.$/, "You are not authorized to add users."],

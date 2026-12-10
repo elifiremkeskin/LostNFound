@@ -67,6 +67,12 @@ public class Ticket extends BaseEntity {
         @JoinColumn(name = "matched_ticket_id")
         private Ticket matchedTicket;
 
+        // Eşleştirmeyi yapan ADMIN'in deposu (SUPER_ADMIN eşleştirdiyse null).
+        // Eşleşen iki kayıtta da depo belirtilmemişse, teslim yetkisi bu deponun yöneticisine aittir.
+        @ManyToOne(fetch = FetchType.LAZY)
+        @JoinColumn(name = "matched_by_warehouse_id")
+        private Warehouse matchedByWarehouse;
+
         // --- OOP İş Kuralları (Domain Logic) ---
 
         public void changeStatus(ETicketStatus newStatus, User requester) {
@@ -74,22 +80,65 @@ public class Ticket extends BaseEntity {
                 throw new IllegalStateException("Tamamlanmış veya kapatılmış bir kaydın durumu değiştirilemez.");
             }
 
-            boolean isOwner = this.createdBy.getId().equals(requester.getId());
-            boolean isWarehouseAdmin = isHandledByWarehouseAdmin(requester);
-            boolean isSuperAdmin = requester.isSuperAdmin();
-
-            if (!isOwner && !isWarehouseAdmin && !isSuperAdmin) {
+            if (newStatus == ETicketStatus.RESOLVED) {
+                // Teslim: yalnızca sorumlu depo yöneticisi veya SUPER_ADMIN işaretleyebilir (ilan sahibi USER dahil diğerleri yapamaz)
+                if (!canBeHandedOverBy(requester)) {
+                    throw new SecurityException("Eşyayı teslim edildi olarak yalnızca ilgili depo yöneticisi veya SUPER_ADMIN işaretleyebilir.");
+                }
+            } else if (newStatus == ETicketStatus.CLOSED) {
+                // İptal (CLOSED): kayıt silinmez, yalnızca durumu değişir
+                if (!canBeCancelledBy(requester)) {
+                    if (requester.getRole() == ERole.ADMIN) {
+                        throw new SecurityException("Yalnızca kendi deponuza ait veya deposu belirtilmemiş ilanları iptal edebilirsiniz.");
+                    }
+                    throw new SecurityException("Bu ilanı iptal etme yetkiniz yok.");
+                }
+            } else if (!requester.isSuperAdmin() && !isHandledByWarehouseAdmin(requester)) {
                 throw new SecurityException("Bu kaydın durumunu güncelleme yetkiniz yok.");
             }
 
-            // Standart kullanıcı sadece kendi kaydını RESOLVED veya CLOSED yapabilir
-            if (isOwner && !isWarehouseAdmin && !isSuperAdmin) {
-                if (newStatus != ETicketStatus.RESOLVED && newStatus != ETicketStatus.CLOSED) {
-                    throw new SecurityException("Kullanıcılar yalnızca eşyayı bulduklarını/teslim ettiklerini (RESOLVED) veya iptal ettiklerini (CLOSED) işaretleyebilir.");
-                }
-            }
-
             this.status = newStatus;
+        }
+
+        // İptal yetkisi: SUPER_ADMIN, ilanı açan kişi, ya da ADMIN (yalnızca kendi deposuna bağlı veya hiçbir depoya bağlı olmayan ilanlar için)
+        public boolean canBeCancelledBy(User requester) {
+            if (requester.isSuperAdmin()) {
+                return true;
+            }
+            if (this.createdBy.getId().equals(requester.getId())) {
+                return true;
+            }
+            if (requester.getRole() != ERole.ADMIN) {
+                return false;
+            }
+            return this.warehouse == null || requester.isAdminOfWarehouse(this.warehouse.getId());
+        }
+
+        // Teslim yetkisi: SUPER_ADMIN veya eşyanın (sorumlu) deposunun yöneticisi. USER teslim edemez.
+        public boolean canBeHandedOverBy(User requester) {
+            if (requester.isSuperAdmin()) {
+                return true;
+            }
+            if (requester.getRole() != ERole.ADMIN) {
+                return false;
+            }
+            Warehouse responsible = resolveHandoverWarehouse();
+            return responsible != null && requester.isAdminOfWarehouse(responsible.getId());
+        }
+
+        // Teslimden sorumlu depo: önce FOUND kaydının deposu, yoksa LOST kaydının deposu,
+        // ikisi de belirtilmemişse eşleştirmeyi yapan yöneticinin deposu (hiçbiri yoksa null).
+        public Warehouse resolveHandoverWarehouse() {
+            Ticket found = this.type == ETicketType.FOUND ? this : this.matchedTicket;
+            Ticket lost = this.type == ETicketType.LOST ? this : this.matchedTicket;
+
+            if (found != null && found.getWarehouse() != null) {
+                return found.getWarehouse();
+            }
+            if (lost != null && lost.getWarehouse() != null) {
+                return lost.getWarehouse();
+            }
+            return this.matchedByWarehouse;
         }
 
         // Depo yöneticisi yetkisi: kaydın kendi deposunun veya eşleşen karşı kaydın deposunun yöneticisi mi?
